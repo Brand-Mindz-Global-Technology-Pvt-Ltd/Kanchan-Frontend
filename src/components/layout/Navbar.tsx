@@ -15,8 +15,6 @@ function Navbar() {
   const links: NavbarLink[] = [
     { name: "Home", href: "/" },
     { name: "Plants", href: "/plants" },
-    { name: "Services", href: "/services", disabled: true },
-    { name: "Blog", href: "/blog", disabled: true },
     { name: "About", href: "/about" },
     { name: "Contact", href: "/contact" },
   ];

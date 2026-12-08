@@ -42,8 +42,10 @@ export default function Login() {
   const [rememberMe, setRememberMe] = useState(true);
 
   const [isLoading, setIsLoading] = useState(false);
+  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [signedInFeedback, setSignedInFeedback] = useState<string | null>(null);
+  const isAnyLoading = isLoading || isGoogleLoading;
 
   const [activeCustomer, setActiveCustomer] = useState<SafeCustomer | null>(() =>
     getStoredCustomer()
@@ -83,7 +85,7 @@ export default function Login() {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (isLoading) return;
+    if (isAnyLoading) return;
 
     setErrorMessage(null);
     setSignedInFeedback(null);
@@ -407,9 +409,9 @@ export default function Login() {
               {/* Primary CTA: Sign in to Account */}
               <button
                 type="submit"
-                disabled={isLoading}
+                disabled={isAnyLoading}
                 className={`flex h-10.5 w-full items-center justify-center gap-2 rounded-[12px] text-[14px] font-semibold text-white shadow-xs transition-all duration-200 sm:h-10.5 ${
-                  isLoading
+                  isAnyLoading
                     ? "bg-[#6C8576] cursor-not-allowed opacity-90"
                     : "bg-[#06452E] cursor-pointer hover:bg-[#043623] hover:shadow-md active:scale-[0.98]"
                 }`}
@@ -466,8 +468,36 @@ export default function Login() {
 
               {/* Google Sign In */}
               <GoogleSignInButton
-                onClick={() => {
-                  alert("Google sign-in is visual-only in this demo.");
+                context="signin"
+                disabled={isAnyLoading}
+                isLoading={isGoogleLoading}
+                onStart={() => {
+                  setErrorMessage(null);
+                  setSignedInFeedback(null);
+                  setIsGoogleLoading(true);
+                }}
+                onFinish={() => {
+                  setIsGoogleLoading(false);
+                }}
+                onSuccess={(authData) => {
+                  setCustomerSession(authData.token, authData.customer, rememberMe);
+                  setActiveCustomer(authData.customer);
+                  setErrorMessage(null);
+                  setSignedInFeedback(
+                    `Welcome, ${authData.customer.fullName}! Signed in with Google...`
+                  );
+
+                  setTimeout(() => {
+                    if (typeof window !== "undefined") {
+                      window.history.pushState({}, "", "/");
+                      window.dispatchEvent(new PopStateEvent("popstate"));
+                      window.scrollTo({ top: 0, behavior: "smooth" });
+                    }
+                  }, 300);
+                }}
+                onError={(msg) => {
+                  setSignedInFeedback(null);
+                  setErrorMessage(msg);
                 }}
               />
 
@@ -530,6 +560,9 @@ const forgotPasswordBenefitCards: BenefitCardData[] = [
 export function ForgotPassword() {
   const [email, setEmail] = useState("");
   const [submittedFeedback, setSubmittedFeedback] = useState(false);
+  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+  const [googleError, setGoogleError] = useState<string | null>(null);
+  const [googleSuccess, setGoogleSuccess] = useState<string | null>(null);
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -624,8 +657,18 @@ export function ForgotPassword() {
             </p>
           </div>
 
+          {/* Google Error banner */}
+          {googleError && (
+            <div
+              role="alert"
+              className="relative z-10 mt-3 flex items-center gap-2 rounded-[10px] border border-[#F3C7C7] bg-[#FFF5F5] px-3 py-2 text-[12px] font-semibold text-[#C62828] shadow-2xs"
+            >
+              <span>{googleError}</span>
+            </div>
+          )}
+
           {/* Feedback banner */}
-          {submittedFeedback && (
+          {(submittedFeedback || googleSuccess) && (
             <div className="relative z-10 mt-3 flex items-center gap-2 rounded-[10px] bg-[#E8F5E9] px-3 py-2 text-[12px] font-semibold text-[#1B6E32] shadow-2xs">
               <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4 shrink-0">
                 <path
@@ -634,7 +677,7 @@ export function ForgotPassword() {
                   clipRule="evenodd"
                 />
               </svg>
-              <span>Reset link sent! Please check your inbox.</span>
+              <span>{googleSuccess || "Reset link sent! Please check your inbox."}</span>
             </div>
           )}
 
@@ -686,8 +729,35 @@ export function ForgotPassword() {
 
             {/* Google Sign In */}
             <GoogleSignInButton
-              onClick={() => {
-                alert("Google sign-in is visual-only in this demo.");
+              context="signin"
+              disabled={isGoogleLoading}
+              isLoading={isGoogleLoading}
+              onStart={() => {
+                setGoogleError(null);
+                setGoogleSuccess(null);
+                setIsGoogleLoading(true);
+              }}
+              onFinish={() => {
+                setIsGoogleLoading(false);
+              }}
+              onSuccess={(authData) => {
+                setCustomerSession(authData.token, authData.customer, true);
+                setGoogleError(null);
+                setGoogleSuccess(
+                  `Welcome, ${authData.customer.fullName}! Signed in with Google...`
+                );
+
+                setTimeout(() => {
+                  if (typeof window !== "undefined") {
+                    window.history.pushState({}, "", "/");
+                    window.dispatchEvent(new PopStateEvent("popstate"));
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                  }
+                }, 300);
+              }}
+              onError={(msg) => {
+                setGoogleSuccess(null);
+                setGoogleError(msg);
               }}
             />
 

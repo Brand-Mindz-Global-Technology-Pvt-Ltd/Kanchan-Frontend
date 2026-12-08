@@ -1,7 +1,15 @@
-import type { ChangeEvent, ReactNode } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import leftBorder from "../../assets/auth/left-boder.png";
 import rightBorder from "../../assets/auth/right-boder.png";
 import BotanicalLeaf from "../about/BotanicalLeaf";
+import { googleAuthCustomerApi, type AuthResponseData } from "../../services/customerAuth";
+import {
+  clearActiveGoogleCallback,
+  getGoogleClientId,
+  mountGoogleSignInButton,
+  type GoogleCredentialResponse,
+  type GoogleSignInContext,
+} from "../../services/googleIdentity";
 
 // ==========================================
 // 1. Types & Interfaces
@@ -186,42 +194,288 @@ export function AuthInput({
 }
 
 // ==========================================
-// 4. Google Sign In Button
+// 4. Google Sign In Button (Google Identity Services)
 // ==========================================
 
-export function GoogleSignInButton({
-  onClick,
-  className = "h-11",
-}: {
-  onClick?: () => void;
+export interface GoogleSignInButtonProps {
+  context?: GoogleSignInContext;
+  disabled?: boolean;
+  isLoading?: boolean;
+  onSuccess: (authData: AuthResponseData) => void;
+  onError: (message: string) => void;
+  onStart?: () => void;
+  onFinish?: () => void;
   className?: string;
-}) {
+}
+
+function GoogleLogoIcon() {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`flex w-full cursor-pointer items-center justify-center gap-2.5 rounded-[12px] border border-[#D5E0D5] bg-white text-[13.5px] font-semibold text-[#18382B] shadow-2xs transition-all duration-200 hover:bg-[#F9FAF8] hover:shadow-xs active:scale-[0.98] ${className}`}
+    <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0" aria-hidden="true">
+      <path
+        d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+        fill="#4285F4"
+      />
+      <path
+        d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+        fill="#34A853"
+      />
+      <path
+        d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
+        fill="#FBBC05"
+      />
+      <path
+        d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
+        fill="#EA4335"
+      />
+    </svg>
+  );
+}
+
+export function GoogleSignInButton({
+  context = "signin",
+  disabled = false,
+  isLoading = false,
+  onSuccess,
+  onError,
+  onStart,
+  onFinish,
+  className = "h-11",
+}: GoogleSignInButtonProps) {
+  const clientId = getGoogleClientId();
+  const wrapperRef = useRef<HTMLDivElement | null>(null);
+  const gisContainerRef = useRef<HTMLDivElement | null>(null);
+  const [containerWidth, setContainerWidth] = useState<number>(360);
+  const [isGisReady, setIsGisReady] = useState<boolean>(false);
+  const [scriptError, setScriptError] = useState<string | null>(null);
+  const [retryCount, setRetryCount] = useState<number>(0);
+  const [isKeyboardFocused, setIsKeyboardFocused] = useState<boolean>(false);
+  const keyboardIntentRef = useRef<boolean>(false);
+
+  const callbacksRef = useRef({ onSuccess, onError, onStart, onFinish });
+  useEffect(() => {
+    callbacksRef.current = { onSuccess, onError, onStart, onFinish };
+  }, [onSuccess, onError, onStart, onFinish]);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Tab") {
+        keyboardIntentRef.current = true;
+      }
+    };
+
+    const handlePointerDown = () => {
+      keyboardIntentRef.current = false;
+      setIsKeyboardFocused(false);
+    };
+
+    const handleWindowBlur = () => {
+      const activeEl = document.activeElement;
+      if (activeEl && wrapperRef.current?.contains(activeEl)) {
+        setIsKeyboardFocused(keyboardIntentRef.current);
+      }
+      keyboardIntentRef.current = false;
+    };
+
+    document.addEventListener("keydown", handleKeyDown, true);
+    document.addEventListener("pointerdown", handlePointerDown, true);
+    window.addEventListener("blur", handleWindowBlur);
+
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown, true);
+      document.removeEventListener("pointerdown", handlePointerDown, true);
+      window.removeEventListener("blur", handleWindowBlur);
+    };
+  }, []);
+
+  useEffect(() => {
+    const el = wrapperRef.current;
+    if (!el) return;
+
+    const updateWidth = () => {
+      const measured = Math.floor(el.getBoundingClientRect().width);
+      if (measured > 0) {
+        setContainerWidth((prev) => (Math.abs(prev - measured) >= 8 ? measured : prev));
+      }
+    };
+
+    updateWidth();
+
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", updateWidth);
+      return () => window.removeEventListener("resize", updateWidth);
+    }
+
+    const observer = new ResizeObserver(updateWidth);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!clientId) {
+      setIsGisReady(false);
+      return;
+    }
+
+    const container = gisContainerRef.current;
+    if (!container) return;
+
+    let cancelled = false;
+    setScriptError(null);
+
+    const handleCredential = async (response: GoogleCredentialResponse) => {
+      if (cancelled) return;
+      const credential =
+        typeof response?.credential === "string" ? response.credential.trim() : "";
+
+      if (!credential) {
+        callbacksRef.current.onError(
+          "Google sign-in was cancelled before completion. Please try again."
+        );
+        return;
+      }
+
+      callbacksRef.current.onStart?.();
+      try {
+        const authData = await googleAuthCustomerApi(credential);
+        if (!cancelled) {
+          callbacksRef.current.onSuccess(authData);
+        }
+      } catch (err: unknown) {
+        if (!cancelled) {
+          const msg =
+            err instanceof Error
+              ? err.message
+              : "Google sign-in failed. Please try again.";
+          callbacksRef.current.onError(msg);
+        }
+      } finally {
+        if (!cancelled) {
+          callbacksRef.current.onFinish?.();
+        }
+      }
+    };
+
+    mountGoogleSignInButton({
+      container,
+      clientId,
+      context,
+      width: containerWidth,
+      onCredential: handleCredential,
+    })
+      .then(() => {
+        if (!cancelled) {
+          setIsGisReady(true);
+          setScriptError(null);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setIsGisReady(false);
+          const msg =
+            err instanceof Error
+              ? err.message
+              : "Unable to load Google Sign-In.";
+          setScriptError(msg);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+      clearActiveGoogleCallback(handleCredential);
+    };
+  }, [clientId, context, containerWidth, retryCount]);
+
+  const handleFallbackClick = () => {
+    if (disabled || isLoading) return;
+    if (!clientId) {
+      callbacksRef.current.onError(
+        "Google sign-in is not configured on the frontend. Missing VITE_GOOGLE_CLIENT_ID."
+      );
+      return;
+    }
+    if (scriptError) {
+      callbacksRef.current.onError(scriptError);
+      setScriptError(null);
+      setRetryCount((prev) => prev + 1);
+      return;
+    }
+    callbacksRef.current.onError(
+      "Google Sign-In is still initializing. Please try again in a moment."
+    );
+  };
+
+  const buttonLabel =
+    isLoading
+      ? context === "signup"
+        ? "Creating account with Google..."
+        : "Signing in with Google..."
+      : context === "signup"
+      ? "Sign up with Google"
+      : "Continue with Google";
+
+  const showFallbackButton = isLoading || !clientId || Boolean(scriptError) || !isGisReady;
+
+  return (
+    <div
+      ref={wrapperRef}
+      data-kbd-focus={isKeyboardFocused ? "true" : "false"}
+      onFocusCapture={() => {
+        setIsKeyboardFocused(keyboardIntentRef.current);
+      }}
+      onBlurCapture={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          setIsKeyboardFocused(false);
+        }
+      }}
+      className="kanchan-google-btn-wrapper relative w-full"
     >
-      <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
-        <path
-          d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-          fill="#4285F4"
-        />
-        <path
-          d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-          fill="#34A853"
-        />
-        <path
-          d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
-          fill="#FBBC05"
-        />
-        <path
-          d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
-          fill="#EA4335"
-        />
-      </svg>
-      <span>Continue with Google</span>
-    </button>
+      {showFallbackButton && (
+        <button
+          type="button"
+          onClick={handleFallbackClick}
+          disabled={disabled || isLoading}
+          className={`kanchan-google-fallback-btn flex w-full items-center justify-center gap-2.5 rounded-[12px] border border-[#D5E0D5] bg-white text-[13.5px] font-semibold text-[#18382B] shadow-2xs transition-all duration-200 focus:outline-none ${
+            disabled || isLoading
+              ? "cursor-not-allowed opacity-75"
+              : "cursor-pointer hover:bg-[#F9FAF8] hover:shadow-xs active:scale-[0.98]"
+          } ${className}`}
+        >
+          {isLoading ? (
+            <svg
+              className="h-4 w-4 animate-spin text-[#06452E]"
+              viewBox="0 0 24 24"
+              fill="none"
+              aria-hidden="true"
+            >
+              <circle
+                className="opacity-25"
+                cx="12"
+                cy="12"
+                r="10"
+                stroke="currentColor"
+                strokeWidth="4"
+              />
+              <path
+                className="opacity-75"
+                fill="currentColor"
+                d="M4 12a8 8 0 018-8v8H4z"
+              />
+            </svg>
+          ) : (
+            <GoogleLogoIcon />
+          )}
+          <span>{buttonLabel}</span>
+        </button>
+      )}
+
+      <div
+        ref={gisContainerRef}
+        aria-hidden={showFallbackButton}
+        className={`kanchan-google-gis-host flex w-full items-center justify-center ${
+          showFallbackButton ? "hidden" : ""
+        } ${disabled ? "pointer-events-none opacity-60" : ""}`}
+      />
+    </div>
   );
 }
 

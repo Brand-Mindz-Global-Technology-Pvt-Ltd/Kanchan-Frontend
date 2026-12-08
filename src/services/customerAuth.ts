@@ -11,6 +11,8 @@ export interface SafeCustomer {
   id: string;
   fullName: string;
   email: string;
+  authProvider?: "local" | "google" | "both";
+  emailVerified?: boolean;
   mobileNumber?: string;
   gender?: string;
   address?: string;
@@ -196,6 +198,71 @@ export async function loginCustomerApi(
   }
 
   return data.data;
+}
+
+/**
+ * Connects to POST /api/auth/google on Kanchan Backend using a Google Identity Services ID token.
+ */
+export async function googleAuthCustomerApi(
+  credential: string
+): Promise<AuthResponseData> {
+  const cleanCredential =
+    typeof credential === "string" ? credential.trim() : "";
+  if (!cleanCredential) {
+    throw new AuthError(
+      "Google sign-in was cancelled before completion. Please try again.",
+      0
+    );
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}/api/auth/google`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ credential: cleanCredential }),
+    });
+  } catch (netErr: unknown) {
+    const msg =
+      netErr instanceof Error
+        ? netErr.message
+        : "Failed to connect to authentication server";
+    throw new AuthError(msg, 0);
+  }
+
+  const data = await response.json().catch(() => null);
+  if (
+    !response.ok ||
+    !data?.success ||
+    !data?.data?.token ||
+    !data?.data?.customer
+  ) {
+    let errorMsg =
+      data?.error || `Google sign-in failed with status ${response.status}`;
+
+    if (response.status === 409) {
+      errorMsg =
+        data?.error ||
+        "This email address is already linked to a different Google account. Please sign in with your linked account or email and password.";
+    } else if (response.status === 401) {
+      errorMsg =
+        data?.error ||
+        "Invalid or expired Google sign-in token. Please try again.";
+    } else if (response.status === 403) {
+      errorMsg =
+        data?.error ||
+        "Your Google account email address must be verified before signing in.";
+    } else if (response.status === 503) {
+      errorMsg =
+        data?.error || "Google sign-in is currently unavailable on the server.";
+    }
+
+    throw new AuthError(errorMsg, response.status);
+  }
+
+  return data.data as AuthResponseData;
 }
 
 /**

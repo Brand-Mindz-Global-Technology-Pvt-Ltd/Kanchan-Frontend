@@ -168,7 +168,7 @@ function AdminPanel() {
   // Route handling for authenticated admin
   const renderContent = () => {
     if (currentPath === "/admin") {
-      return <Dashboard products={mockProducts} />;
+      return <Dashboard onNavigate={handleNavigate} />;
     } else if (currentPath === "/admin/products") {
       return <Products onNavigate={handleNavigate} />;
     } else if (currentPath === "/admin/products/add") {
@@ -190,7 +190,7 @@ function AdminPanel() {
     } else if (currentPath === "/admin/enquiries") {
       return <Enquiries onNavigate={handleNavigate} />;
     }
-    return <Dashboard products={mockProducts} />;
+    return <Dashboard onNavigate={handleNavigate} />;
   };
 
   const getPageTitle = () => {

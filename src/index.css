@@ -216,3 +216,37 @@ body {
 .group:hover .img-hover-zoom {
   transform: scale(1.06);
 }
+
+/* ========================================================
+   Google Sign-In Button Focus Reset & Brand Accessibility
+   ======================================================== */
+
+.kanchan-google-btn-wrapper :focus,
+.kanchan-google-btn-wrapper iframe,
+.kanchan-google-btn-wrapper .S9gUrf-YoZ4jf,
+.kanchan-google-btn-wrapper .S9gUrf-YoZ4jf > div {
+  outline: none !important;
+}
+
+.kanchan-google-btn-wrapper[data-kbd-focus="false"] :focus,
+.kanchan-google-btn-wrapper[data-kbd-focus="false"] :focus-visible,
+.kanchan-google-btn-wrapper[data-kbd-focus="false"] iframe:focus,
+.kanchan-google-btn-wrapper[data-kbd-focus="false"] iframe:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+.kanchan-google-btn-wrapper[data-kbd-focus="true"] .kanchan-google-fallback-btn:focus-visible {
+  outline: 2px solid rgba(6, 69, 46, 0.8) !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 0 3px rgba(6, 69, 46, 0.14);
+}
+
+.kanchan-google-btn-wrapper[data-kbd-focus="true"] .kanchan-google-gis-host:focus-within,
+.kanchan-google-btn-wrapper[data-kbd-focus="true"] .kanchan-google-gis-host iframe:focus-visible {
+  outline: 2px solid rgba(6, 69, 46, 0.8) !important;
+  outline-offset: 2px !important;
+  border-radius: 6px;
+  box-shadow: 0 0 0 3px rgba(6, 69, 46, 0.14);
+}
+

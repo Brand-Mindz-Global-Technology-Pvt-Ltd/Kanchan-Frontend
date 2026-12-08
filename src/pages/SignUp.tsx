@@ -9,7 +9,7 @@ import {
   type BenefitCardData,
 } from "../components/auth/LoginComponents";
 import BotanicalLeaf from "../components/about/BotanicalLeaf";
-import { registerCustomerApi } from "../services/customerAuth";
+import { registerCustomerApi, setCustomerSession } from "../services/customerAuth";
 
 // Benefit cards rendered dynamically via .map()
 const signUpBenefitCards: BenefitCardData[] = [
@@ -38,12 +38,14 @@ export default function SignUp() {
   const [showReEnterPassword, setShowReEnterPassword] = useState(false);
 
   const [isLoading, setIsLoading] = useState(false);
+  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const isAnyLoading = isLoading || isGoogleLoading;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (isLoading) return;
+    if (isAnyLoading) return;
 
     setErrorMessage(null);
     setSuccessMessage(null);
@@ -453,9 +455,9 @@ export default function SignUp() {
             {/* Primary CTA: Create My Account */}
             <button
               type="submit"
-              disabled={isLoading}
+              disabled={isAnyLoading}
               className={`mt-1 flex h-9 w-full items-center justify-center gap-1.5 rounded-[10px] text-[13px] font-semibold text-white shadow-xs transition-all duration-200 sm:h-9.5 ${
-                isLoading
+                isAnyLoading
                   ? "bg-[#6C8576] cursor-not-allowed opacity-90"
                   : "bg-[#06452E] cursor-pointer hover:bg-[#043623] hover:shadow-md active:scale-[0.98]"
               }`}
@@ -501,9 +503,35 @@ export default function SignUp() {
 
             {/* Google Sign In */}
             <GoogleSignInButton
+              context="signup"
               className="h-8.5 text-[12.5px] rounded-[10px] sm:h-9"
-              onClick={() => {
-                alert("Google sign-in is visual-only in this demo.");
+              disabled={isAnyLoading}
+              isLoading={isGoogleLoading}
+              onStart={() => {
+                setErrorMessage(null);
+                setSuccessMessage(null);
+                setIsGoogleLoading(true);
+              }}
+              onFinish={() => {
+                setIsGoogleLoading(false);
+              }}
+              onSuccess={(authData) => {
+                setCustomerSession(authData.token, authData.customer, true);
+                setErrorMessage(null);
+                setSuccessMessage(
+                  `Welcome, ${authData.customer.fullName}! Signed in with Google. Redirecting...`
+                );
+                setTimeout(() => {
+                  if (typeof window !== "undefined") {
+                    window.history.pushState({}, "", "/");
+                    window.dispatchEvent(new PopStateEvent("popstate"));
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                  }
+                }, 300);
+              }}
+              onError={(msg) => {
+                setSuccessMessage(null);
+                setErrorMessage(msg);
               }}
             />
 
