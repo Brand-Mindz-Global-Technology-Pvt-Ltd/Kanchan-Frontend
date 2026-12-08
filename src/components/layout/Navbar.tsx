@@ -39,12 +39,19 @@ function Navbar() {
       `}</style>
       <nav className="relative z-10 mx-auto flex max-w-[1440px] items-center justify-between gap-2 px-3 py-2.5 sm:gap-6 sm:px-6 sm:py-3 lg:px-16">
         {/* Logo */}
-        <a href="/" aria-label="Kanchan Home" className="transition hover:opacity-90">
+        <a
+          href="/"
+          aria-label="Kanchan Garden Home"
+          className="flex min-w-0 items-center gap-2 sm:gap-2.5 transition hover:opacity-90"
+        >
           <img
             src={kanchanLogo}
             alt="Kanchan Logo"
-            className="h-[40px] sm:h-[50px] w-auto object-contain"
+            className="h-[40px] sm:h-[50px] w-auto shrink-0 object-contain"
           />
+          <span className="truncate font-serif text-[15px] sm:text-[18px] lg:text-[22px] font-bold tracking-tight leading-none text-[#06452E]">
+            Kanchan Garden
+          </span>
         </a>
 
         {/* Navigation */}
