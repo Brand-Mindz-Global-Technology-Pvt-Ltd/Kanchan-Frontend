@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import AdminPageHeader from "../../components/admin/AdminPageHeader";
+import { HOME_CATEGORIES } from "../../components/home/OurCategories";
 import {
   getProductByIdApi,
   updateProductApi,
@@ -8,11 +9,41 @@ import {
   ApiError,
   type UpdateProductInput,
 } from "../../services/productApi";
-import { getCategoriesApi, type Category } from "../../services/categoryApi";
 import type { Product } from "../../types/admin";
 
 const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB
+
+const PRODUCT_CATEGORY_OPTIONS = HOME_CATEGORIES.map((cat) => ({
+  id: cat.id,
+  name: cat.title,
+}));
+
+function normalizeProductCategory(rawCategory?: string, productName?: string): string {
+  const clean = (rawCategory || "").toLowerCase().trim();
+  const slug = clean.replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+
+  for (const cat of PRODUCT_CATEGORY_OPTIONS) {
+    if (clean === cat.name.toLowerCase() || slug === cat.id) {
+      return cat.name;
+    }
+  }
+
+  const searchable = `${clean} ${(productName || "").toLowerCase()}`;
+  if (/\b(pots?|planters?|grow\s*bags?)\b/i.test(searchable)) return "Pots & Planters";
+  if (/\b(seeds?|seedlings?|saplings?)\b/i.test(searchable)) return "Seeds & Seedlings";
+  if (/\b(soils?|growing\s*medium|cocopeat|coco\s*peat|potting\s*mix|perlite)\b/i.test(searchable)) {
+    return "Soil & Growing Medium";
+  }
+  if (/\b(manure|fertilizers?|compost|vermicompost)\b/i.test(searchable)) {
+    return "Organic Manure & Fertilizers";
+  }
+  if (/\b(tools?|pruners?|trowels?|watering\s*cans?|sprayers?|shears|gloves?)\b/i.test(searchable)) {
+    return "Gardening Tools";
+  }
+
+  return PRODUCT_CATEGORY_OPTIONS[0]?.name || "Indoor & Outdoor Plants";
+}
 
 interface EditProductProps {
   onNavigate: (path: string) => void;
@@ -40,9 +71,6 @@ function EditProduct({ onNavigate, onUpdate, productId }: EditProductProps) {
 
   const [isLoadingProduct, setIsLoadingProduct] = useState(true);
   const [productError, setProductError] = useState<string | null>(null);
-
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [categoryError, setCategoryError] = useState<string | null>(null);
 
   const [formData, setFormData] = useState({
     name: "",
@@ -79,17 +107,7 @@ function EditProduct({ onNavigate, onUpdate, productId }: EditProductProps) {
     setProductError(null);
 
     try {
-      const [productData, categoriesData] = await Promise.all([
-        getProductByIdApi(effectiveProductId),
-        getCategoriesApi({ status: "Active" }).catch((catErr) => {
-          setCategoryError(
-            catErr instanceof Error ? catErr.message : "Failed to load categories"
-          );
-          return [];
-        }),
-      ]);
-
-      setCategories(categoriesData);
+      const productData = await getProductByIdApi(effectiveProductId);
 
       // Populate form data from live database record
       setFormData({
@@ -98,7 +116,7 @@ function EditProduct({ onNavigate, onUpdate, productId }: EditProductProps) {
         originalPrice: productData.originalPrice || "",
         price: productData.price || "",
         priceNumeric: productData.priceNumeric || 0,
-        category: productData.category || "",
+        category: normalizeProductCategory(productData.category, productData.name),
         light: normalizeLightRequirement(productData.light),
         stock: productData.stock ?? 0,
         description: productData.description || "",
@@ -351,9 +369,6 @@ function EditProduct({ onNavigate, onUpdate, productId }: EditProductProps) {
     );
   }
 
-  // Ensure current category is in options even if it was deactivated
-  const hasCurrentCategory = categories.some((c) => c.name === formData.category);
-
   return (
     <div className="space-y-6">
       <AdminPageHeader
@@ -436,18 +451,12 @@ function EditProduct({ onNavigate, onUpdate, productId }: EditProductProps) {
                 onChange={(e) => setFormData({ ...formData, category: e.target.value })}
                 className="w-full px-4 py-3 border border-[#D4E0D4] rounded-xl focus:ring-2 focus:ring-[#06452E] focus:border-transparent outline-none transition-all bg-white disabled:bg-gray-50 disabled:cursor-not-allowed text-sm"
               >
-                {!hasCurrentCategory && formData.category && (
-                  <option value={formData.category}>{formData.category}</option>
-                )}
-                {categories.map((cat) => (
+                {PRODUCT_CATEGORY_OPTIONS.map((cat) => (
                   <option key={cat.id} value={cat.name}>
                     {cat.name}
                   </option>
                 ))}
               </select>
-              {categoryError && (
-                <p className="text-xs text-red-600 mt-1.5">{categoryError}</p>
-              )}
             </div>
 
             <div>

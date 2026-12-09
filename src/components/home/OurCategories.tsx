@@ -13,8 +13,9 @@ import img4 from "../../assets/categories/img-4.png"; // Raised vegetable bed
 import img5 from "../../assets/categories/img-5.png"; // Garden path with pink flowers
 import img6 from "../../assets/categories/img-6.png"; // Gloved hands planting
 
-const categories = [
+export const HOME_CATEGORIES = [
   {
+    id: "indoor-outdoor-plants",
     image: img2,
     title: "Indoor & Outdoor Plants",
     description:
@@ -39,6 +40,7 @@ const categories = [
     ),
   },
   {
+    id: "pots-planters",
     image: img1,
     title: "Pots & Planters",
     description:
@@ -63,6 +65,7 @@ const categories = [
     ),
   },
   {
+    id: "seeds-seedlings",
     image: img3,
     title: "Seeds & Seedlings",
     description:
@@ -89,6 +92,7 @@ const categories = [
     ),
   },
   {
+    id: "soil-growing-medium",
     image: img4,
     title: "Soil & Growing Medium",
     description:
@@ -120,6 +124,7 @@ const categories = [
     ),
   },
   {
+    id: "organic-manure-fertilizers",
     image: img6,
     title: "Organic Manure & Fertilizers",
     description:
@@ -145,6 +150,7 @@ const categories = [
     ),
   },
   {
+    id: "gardening-tools",
     image: img5,
     title: "Gardening Tools",
     description:
@@ -218,15 +224,16 @@ function OurCategories() {
 
         {/* Categories Grid */}
         <div className="mx-auto grid w-full max-w-[1200px] grid-cols-2 gap-4 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
-          {categories.map((category) => (
+          {HOME_CATEGORIES.map((category) => (
             <CategoryCard
-              key={category.title}
+              key={category.id}
               image={category.image}
               title={category.title}
               description={category.description}
               iconBg={category.iconBg}
               iconColor={category.iconColor}
               icon={category.icon}
+              href={`/plants?category=${encodeURIComponent(category.id)}`}
             />
           ))}
         </div>

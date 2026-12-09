@@ -1,10 +1,11 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
 import HeroBanner from "../components/ui/HeroBanner";
 import ProductCard, { type Product } from "../components/home/ProductCard";
 import WhyChooseKanchan from "../components/home/ChooseKanchan";
 import GreenCommunity from "../components/about/GreenCommunity";
 import AboutFaq from "../components/about/AboutFaq";
 import AboutEdgeLeaves from "../components/about/AboutEdgeLeaves";
+import { HOME_CATEGORIES } from "../components/home/OurCategories";
 import { useScrollReveal } from "../hooks/useScrollReveal";
 import {
   getProductsApi,
@@ -214,35 +215,113 @@ const verifiedCatalog: PlantCatalogItem[] = [
 
 const categoryFilters = [
   { id: "all", label: "All Plants" },
-  { id: "indoor", label: "Indoor Plants" },
-  { id: "outdoor", label: "Outdoor Plants" },
-  { id: "flowering", label: "Flowering Plants" },
-  { id: "succulents", label: "Succulents" },
-  { id: "low-maintenance", label: "Low Maintenance" },
+  ...HOME_CATEGORIES.map((cat) => ({
+    id: cat.id,
+    label: cat.title,
+  })),
 ];
 
-const lightFilters = [
-  { id: "all", label: "Any Light" },
-  { id: "low", label: "Low Light" },
-  { id: "indirect", label: "Indirect Light" },
-  { id: "bright", label: "Bright Sunlight" },
-];
+const NON_PLANT_HOME_PATTERNS: Record<string, RegExp> = {
+  "pots-planters": /\b(pots?\s*&\s*planters?|pots-planters|pots?|planters?|grow\s*bags?)\b/i,
+  "seeds-seedlings": /\b(seeds?\s*&\s*seedlings?|seeds-seedlings|seeds?|seedlings?|saplings?)\b/i,
+  "soil-growing-medium": /\b(soil\s*&\s*growing\s*medium|soil-growing-medium|soils?|growing\s*medium|cocopeat|coco\s*peat|potting\s*mix|perlite)\b/i,
+  "organic-manure-fertilizers": /\b(organic\s*manure\s*&\s*fertilizers?|organic-manure-fertilizers|manure|fertilizers?|compost|vermicompost)\b/i,
+  "gardening-tools": /\b(gardening\s*tools?|gardening-tools|tools?|pruners?|trowels?|watering\s*cans?|sprayers?|shears|gloves?)\b/i,
+};
 
-const sortOptions = [
-  { id: "featured", label: "Featured & Curated" },
-  { id: "best-selling", label: "Best Selling" },
-  { id: "price-low", label: "Price: Low to High" },
-  { id: "price-high", label: "Price: High to Low" },
-  { id: "rating", label: "Customer Rating: High" },
-];
+const PLANT_LEGACY_CATEGORIES = new Set([
+  "indoor & outdoor plants",
+  "indoor-outdoor-plants",
+  "indoor",
+  "outdoor",
+  "tropical",
+  "flowering",
+  "air-purifying",
+  "air purifying",
+  "low-light",
+  "low light",
+  "low-maintenance",
+  "succulents",
+]);
+
+function resolveItemHomeCategoryId(item: PlantCatalogItem): string {
+  const rawCategory = (item.category || "").toLowerCase().trim();
+  const normalizedSlug = rawCategory.replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+
+  // 1. Direct match against any of the 6 Home category IDs or labels
+  for (const cat of HOME_CATEGORIES) {
+    if (rawCategory === cat.title.toLowerCase() || normalizedSlug === cat.id) {
+      return cat.id;
+    }
+  }
+
+  // 2. Match non-plant categories explicitly (word boundaries prevent e.g. "pot" matching "pothos")
+  const searchable = `${rawCategory} ${item.name.toLowerCase()}`;
+  for (const [homeId, pattern] of Object.entries(NON_PLANT_HOME_PATTERNS)) {
+    if (pattern.test(searchable)) {
+      return homeId;
+    }
+  }
+
+  // 3. Legacy plant categories (e.g. Tropical, Outdoor, Air Purifying, Low Light, Flowering)
+  const allCats = [rawCategory, ...(item.categories || []).map((c) => c.toLowerCase().trim())];
+  if (allCats.some((c) => PLANT_LEGACY_CATEGORIES.has(c))) {
+    return "indoor-outdoor-plants";
+  }
+
+  return "indoor-outdoor-plants";
+}
+
+function matchesCategoryFilter(item: PlantCatalogItem, categoryId: string): boolean {
+  if (categoryId === "all") return true;
+  return resolveItemHomeCategoryId(item) === categoryId;
+}
+
+function getInitialCategoryFromUrl(): string {
+  if (typeof window === "undefined") return "all";
+  const param = new URLSearchParams(window.location.search).get("category");
+  if (!param) return "all";
+  const normalized = param.trim().toLowerCase();
+  const slugified = normalized.replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+  const matched = categoryFilters.find(
+    (c) =>
+      c.id === normalized ||
+      c.id === slugified ||
+      c.label.toLowerCase() === normalized
+  );
+  return matched ? matched.id : "all";
+}
 
 export default function Plants() {
   const [catalog, setCatalog] = useState<PlantCatalogItem[]>(verifiedCatalog);
-  const [selectedCategory, setSelectedCategory] = useState<string>("all");
-  const [selectedLight, setSelectedLight] = useState<string>("all");
-  const [sortBy, setSortBy] = useState<string>("featured");
+  const [selectedCategory, setSelectedCategory] = useState<string>(() =>
+    getInitialCategoryFromUrl()
+  );
   const [maxPrice, setMaxPrice] = useState<number>(2500);
   const [isFilterOpen, setIsFilterOpen] = useState<boolean>(true);
+
+  const updateSelectedCategory = useCallback((nextCategoryId: string) => {
+    setSelectedCategory(nextCategoryId);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      if (nextCategoryId === "all") {
+        url.searchParams.delete("category");
+      } else {
+        url.searchParams.set("category", nextCategoryId);
+      }
+      const nextRelativeUrl = `${url.pathname}${url.search}${url.hash}`;
+      window.history.replaceState({}, "", nextRelativeUrl);
+    }
+  }, []);
+
+  // Keep selectedCategory synchronized with URL query parameter on navigation/popstate
+  useEffect(() => {
+    const syncFromUrl = () => {
+      setSelectedCategory(getInitialCategoryFromUrl());
+    };
+    window.addEventListener("popstate", syncFromUrl);
+    return () => window.removeEventListener("popstate", syncFromUrl);
+  }, []);
 
   // Fetch live products from backend database API to display all active plants without artificial limits
   useEffect(() => {
@@ -264,19 +343,12 @@ export default function Plants() {
     };
   }, []);
 
-  useScrollReveal([selectedCategory, selectedLight, sortBy, maxPrice, catalog]);
+  useScrollReveal([selectedCategory, maxPrice, catalog]);
 
   const filteredProducts = useMemo(() => {
-    let list = catalog.filter((item) => {
+    return catalog.filter((item) => {
       // Category filter
-      if (selectedCategory !== "all") {
-        const hasCategory =
-          item.categories?.includes(selectedCategory) ||
-          item.category === selectedCategory;
-        if (!hasCategory) return false;
-      }
-      // Light filter
-      if (selectedLight !== "all" && item.light !== selectedLight) {
+      if (!matchesCategoryFilter(item, selectedCategory)) {
         return false;
       }
       // Price range slider filter (when maxPrice < 2500, apply filter; 2500 represents ₹2,500+)
@@ -285,35 +357,14 @@ export default function Plants() {
       }
       return true;
     });
-
-    // Sorting
-    if (sortBy === "best-selling") {
-      list = [...list].sort((a, b) => {
-        const aBest = a.badge === "Best Seller" ? 1 : 0;
-        const bBest = b.badge === "Best Seller" ? 1 : 0;
-        return bBest - aBest;
-      });
-    } else if (sortBy === "price-low") {
-      list = [...list].sort((a, b) => a.priceNumeric - b.priceNumeric);
-    } else if (sortBy === "price-high") {
-      list = [...list].sort((a, b) => b.priceNumeric - a.priceNumeric);
-    } else if (sortBy === "rating") {
-      list = [...list].sort((a, b) => b.rating - a.rating);
-    }
-
-    return list;
-  }, [catalog, selectedCategory, selectedLight, maxPrice, sortBy]);
+  }, [catalog, selectedCategory, maxPrice]);
 
   const activeFiltersCount =
     (selectedCategory !== "all" ? 1 : 0) +
-    (selectedLight !== "all" ? 1 : 0) +
-    (sortBy !== "featured" ? 1 : 0) +
     (maxPrice < 2500 ? 1 : 0);
 
   const resetFilters = () => {
-    setSelectedCategory("all");
-    setSelectedLight("all");
-    setSortBy("featured");
+    updateSelectedCategory("all");
     setMaxPrice(2500);
   };
 
@@ -358,7 +409,7 @@ export default function Plants() {
               <button
                 key={category.id}
                 type="button"
-                onClick={() => setSelectedCategory(category.id)}
+                onClick={() => updateSelectedCategory(category.id)}
                 className="group flex w-full cursor-pointer items-center justify-between py-0.5 text-left"
               >
                 <div className="flex items-center gap-2.5">
@@ -399,113 +450,7 @@ export default function Plants() {
         </div>
       </div>
 
-      {/* SECTION 2: LIGHT */}
-      <div className="border-b border-[#F0F3EC] pb-4">
-        <h4 className="mb-3 text-[11px] font-bold uppercase tracking-wider text-[#4D6354]">
-          LIGHT
-        </h4>
-        <div className="space-y-2">
-          {lightFilters.map((light) => {
-            const isSelected = selectedLight === light.id;
-            return (
-              <button
-                key={light.id}
-                type="button"
-                onClick={() => setSelectedLight(light.id)}
-                className="group flex w-full cursor-pointer items-center justify-between py-0.5 text-left"
-              >
-                <div className="flex items-center gap-2.5">
-                  <div
-                    className={`flex h-4 w-4 items-center justify-center rounded-[4px] border transition ${
-                      isSelected
-                        ? "border-[#06452E] bg-[#06452E] text-white"
-                        : "border-[#C5D0C2] bg-white group-hover:border-[#06452E]"
-                    }`}
-                  >
-                    {isSelected && (
-                      <svg
-                        viewBox="0 0 20 20"
-                        fill="currentColor"
-                        className="h-3 w-3"
-                      >
-                        <path
-                          fillRule="evenodd"
-                          d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
-                          clipRule="evenodd"
-                        />
-                      </svg>
-                    )}
-                  </div>
-                  <span
-                    className={`text-[13px] ${
-                      isSelected
-                        ? "font-semibold text-[#18382B]"
-                        : "text-[#4D6354] group-hover:text-[#18382B]"
-                    }`}
-                  >
-                    {light.label}
-                  </span>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* SECTION 3: SORT BY */}
-      <div className="border-b border-[#F0F3EC] pb-4">
-        <h4 className="mb-3 text-[11px] font-bold uppercase tracking-wider text-[#4D6354]">
-          SORT BY
-        </h4>
-        <div className="space-y-2">
-          {sortOptions.map((opt) => {
-            const isSelected = sortBy === opt.id;
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setSortBy(opt.id)}
-                className="group flex w-full cursor-pointer items-center justify-between py-0.5 text-left"
-              >
-                <div className="flex items-center gap-2.5">
-                  <div
-                    className={`flex h-4 w-4 items-center justify-center rounded-[4px] border transition ${
-                      isSelected
-                        ? "border-[#06452E] bg-[#06452E] text-white"
-                        : "border-[#C5D0C2] bg-white group-hover:border-[#06452E]"
-                    }`}
-                  >
-                    {isSelected && (
-                      <svg
-                        viewBox="0 0 20 20"
-                        fill="currentColor"
-                        className="h-3 w-3"
-                      >
-                        <path
-                          fillRule="evenodd"
-                          d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
-                          clipRule="evenodd"
-                        />
-                      </svg>
-                    )}
-                  </div>
-                  <span
-                    className={`text-[13px] ${
-                      isSelected
-                        ? "font-semibold text-[#18382B]"
-                        : "text-[#4D6354] group-hover:text-[#18382B]"
-                    }`}
-                  >
-                    {opt.label}
-                  </span>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* SECTION 4: PRICE RANGE */}
+      {/* SECTION 2: PRICE RANGE */}
       <div className="pt-1">
         <div className="mb-2.5 flex items-center justify-between">
           <h4 className="text-[11px] font-bold uppercase tracking-wider text-[#4D6354]">
@@ -549,49 +494,13 @@ export default function Plants() {
         {selectedCategory !== "all" && (
           <button
             type="button"
-            onClick={() => setSelectedCategory("all")}
+            onClick={() => updateSelectedCategory("all")}
             className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border-0 bg-[#F4F7F2] px-2.5 py-1 text-[11.5px] font-medium text-[#18382B] transition hover:bg-[#EAEFE7]"
             title="Remove category filter"
           >
             <span>
               {categoryFilters.find((c) => c.id === selectedCategory)?.label}
             </span>
-            <span
-              className="text-[13px] leading-none text-[#5E7163] hover:text-[#18382B]"
-              aria-hidden="true"
-            >
-              ✕
-            </span>
-          </button>
-        )}
-
-        {selectedLight !== "all" && (
-          <button
-            type="button"
-            onClick={() => setSelectedLight("all")}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border-0 bg-[#F4F7F2] px-2.5 py-1 text-[11.5px] font-medium text-[#18382B] transition hover:bg-[#EAEFE7]"
-            title="Remove light filter"
-          >
-            <span>
-              {lightFilters.find((l) => l.id === selectedLight)?.label}
-            </span>
-            <span
-              className="text-[13px] leading-none text-[#5E7163] hover:text-[#18382B]"
-              aria-hidden="true"
-            >
-              ✕
-            </span>
-          </button>
-        )}
-
-        {sortBy !== "featured" && (
-          <button
-            type="button"
-            onClick={() => setSortBy("featured")}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border-0 bg-[#F4F7F2] px-2.5 py-1 text-[11.5px] font-medium text-[#18382B] transition hover:bg-[#EAEFE7]"
-            title="Reset sorting to Featured"
-          >
-            <span>{sortOptions.find((s) => s.id === sortBy)?.label}</span>
             <span
               className="text-[13px] leading-none text-[#5E7163] hover:text-[#18382B]"
               aria-hidden="true"

@@ -7,6 +7,7 @@ type CategoryCardProps = {
   iconBg?: string;
   iconColor?: string;
   icon?: ReactNode;
+  href?: string;
   articleDescription?: string;
   categoryLabel?: string;
   readArticleHref?: string;
@@ -19,6 +20,7 @@ function CategoryCard({
   iconBg,
   iconColor,
   icon,
+  href,
   articleDescription,
   categoryLabel,
   readArticleHref,
@@ -53,7 +55,7 @@ function CategoryCard({
     );
   }
 
-  return (
+  const cardContent = (
     <article data-reveal-card className="group flex h-full min-w-0 flex-col overflow-hidden rounded-[20px] border border-[#19492A1A] bg-white shadow-[0px_10px_30px_0px_#1A432412] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0px_14px_36px_0px_#1A43241A]">
       {/* Category Image */}
       <div className="relative aspect-[4/3] sm:aspect-[16/10] w-full shrink-0 overflow-hidden bg-[#F3F1EB]">
@@ -108,6 +110,20 @@ function CategoryCard({
       </div>
     </article>
   );
+
+  if (href) {
+    return (
+      <a
+        href={href}
+        aria-label={`Browse ${title}`}
+        className="block h-full min-w-0 rounded-[20px] no-underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[#06452E] focus-visible:ring-offset-2"
+      >
+        {cardContent}
+      </a>
+    );
+  }
+
+  return cardContent;
 }
 
 export default CategoryCard;

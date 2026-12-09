@@ -1,16 +1,21 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import AdminPageHeader from "../../components/admin/AdminPageHeader";
+import { HOME_CATEGORIES } from "../../components/home/OurCategories";
 import {
   createProductApi,
   uploadProductImageApi,
   ApiError,
   type CreateProductInput,
 } from "../../services/productApi";
-import { getCategoriesApi, type Category } from "../../services/categoryApi";
 import type { Product } from "../../types/admin";
 
 const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB
+
+const PRODUCT_CATEGORY_OPTIONS = HOME_CATEGORIES.map((cat) => ({
+  id: cat.id,
+  name: cat.title,
+}));
 
 interface AddProductProps {
   onNavigate: (path: string) => void;
@@ -18,17 +23,13 @@ interface AddProductProps {
 }
 
 function AddProduct({ onNavigate, onAdd }: AddProductProps) {
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [isLoadingCategories, setIsLoadingCategories] = useState(true);
-  const [categoryError, setCategoryError] = useState<string | null>(null);
-
   const [formData, setFormData] = useState({
     name: "",
     subtitle: "",
     originalPrice: "",
     price: "",
     priceNumeric: 0,
-    category: "",
+    category: PRODUCT_CATEGORY_OPTIONS[0]?.name || "Indoor & Outdoor Plants",
     light: "Indirect Light",
     stock: 0,
     description: "",
@@ -40,37 +41,6 @@ function AddProduct({ onNavigate, onAdd }: AddProductProps) {
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
-  // Fetch categories dynamically on component mount
-  useEffect(() => {
-    let isMounted = true;
-    const fetchCategories = async () => {
-      setIsLoadingCategories(true);
-      setCategoryError(null);
-      try {
-        const data = await getCategoriesApi({ status: "Active" });
-        if (!isMounted) return;
-        setCategories(data);
-        if (data.length > 0) {
-          setFormData((prev) => ({
-            ...prev,
-            category: prev.category || data[0].name,
-          }));
-        }
-      } catch (err: unknown) {
-        if (!isMounted) return;
-        const msg = err instanceof Error ? err.message : "Failed to load categories";
-        setCategoryError(msg);
-      } finally {
-        if (isMounted) setIsLoadingCategories(false);
-      }
-    };
-
-    fetchCategories();
-    return () => {
-      isMounted = false;
-    };
-  }, []);
 
   const handleImageUpload = (index: number, e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -292,26 +262,17 @@ function AddProduct({ onNavigate, onAdd }: AddProductProps) {
               </label>
               <select
                 required
-                disabled={isSubmitting || isLoadingCategories}
+                disabled={isSubmitting}
                 value={formData.category}
                 onChange={(e) => setFormData({ ...formData, category: e.target.value })}
                 className="w-full px-4 py-3 border border-[#D4E0D4] rounded-xl focus:ring-2 focus:ring-[#06452E] focus:border-transparent outline-none transition-all bg-white disabled:bg-gray-50 disabled:cursor-not-allowed text-sm"
               >
-                {isLoadingCategories && (
-                  <option value="">Loading categories...</option>
-                )}
-                {!isLoadingCategories && categories.length === 0 && (
-                  <option value="">No categories available</option>
-                )}
-                {categories.map((cat) => (
+                {PRODUCT_CATEGORY_OPTIONS.map((cat) => (
                   <option key={cat.id} value={cat.name}>
                     {cat.name}
                   </option>
                 ))}
               </select>
-              {categoryError && (
-                <p className="text-xs text-red-600 mt-1.5">{categoryError}</p>
-              )}
             </div>
 
             <div>
