@@ -6,6 +6,8 @@ import {
   fetchCustomerOrdersApi,
   type CustomerOrder,
   type OrderStatus,
+  type PaymentMethod,
+  type PaymentStatus,
 } from "../services/orderApi";
 import imgMonstera from "../assets/products/img-1.png";
 
@@ -60,9 +62,17 @@ function CompactStatusTracker({ status }: { status: OrderStatus }) {
       ? 2
       : status === "processing"
       ? 1
-      : status === "cancelled"
+      : status === "cancelled" || status === "payment_failed"
       ? -1
       : 0;
+
+  if (status === "payment_failed") {
+    return (
+      <div className="rounded-[10px] bg-[#FDF2F2] border border-[#F8B4B4] px-3 py-2 text-[12px] font-medium text-[#9B1C1C]">
+        Online payment failed. No payment was captured for this order.
+      </div>
+    );
+  }
 
   if (status === "cancelled") {
     return (
@@ -168,6 +178,12 @@ export default function MyOrders() {
 
   const getStatusBadge = (status: OrderStatus) => {
     switch (status) {
+      case "confirmed":
+        return (
+          <span className="inline-flex items-center rounded-full bg-[#EAF4E8] border border-[#BBD7B9] px-2.5 py-0.5 text-[11px] font-semibold text-[#185E28]">
+            Confirmed
+          </span>
+        );
       case "processing":
         return (
           <span className="inline-flex items-center rounded-full bg-[#FEF5E7] border border-[#F6DEB5] px-2.5 py-0.5 text-[11px] font-semibold text-[#8A5E08]">
@@ -186,6 +202,12 @@ export default function MyOrders() {
             Delivered
           </span>
         );
+      case "payment_failed":
+        return (
+          <span className="inline-flex items-center rounded-full bg-[#FDF2F2] border border-[#F8B4B4] px-2.5 py-0.5 text-[11px] font-semibold text-[#9B1C1C]">
+            Payment Failed
+          </span>
+        );
       case "cancelled":
         return (
           <span className="inline-flex items-center rounded-full bg-[#FDF2F2] border border-[#F8B4B4] px-2.5 py-0.5 text-[11px] font-semibold text-[#9B1C1C]">
@@ -196,6 +218,38 @@ export default function MyOrders() {
         return (
           <span className="inline-flex items-center rounded-full bg-[#F3F4F6] border border-[#E5E7EB] px-2.5 py-0.5 text-[11px] font-semibold text-[#4B5563]">
             Pending
+          </span>
+        );
+    }
+  };
+
+  const getPaymentStatusBadge = (
+    paymentStatus: PaymentStatus,
+    paymentMethod: PaymentMethod
+  ) => {
+    switch (paymentStatus) {
+      case "paid":
+        return (
+          <span className="rounded-full bg-[#E8F5E9] border border-[#C8E6C9] px-2 py-0.5 text-[10.5px] font-semibold text-[#1B6E32]">
+            Paid
+          </span>
+        );
+      case "failed":
+        return (
+          <span className="rounded-full bg-[#FDF2F2] border border-[#F8B4B4] px-2 py-0.5 text-[10.5px] font-semibold text-[#9B1C1C]">
+            Payment Failed
+          </span>
+        );
+      case "refunded":
+        return (
+          <span className="rounded-full bg-[#E3F2FD] border border-[#BBDEFB] px-2 py-0.5 text-[10.5px] font-semibold text-[#1565C0]">
+            Refunded
+          </span>
+        );
+      default:
+        return (
+          <span className="rounded-full bg-[#FFF8E1] border border-[#FFE082] px-2 py-0.5 text-[10.5px] font-semibold text-[#B45309]">
+            {paymentMethod === "cod" ? "Pay on Delivery" : "Payment Pending"}
           </span>
         );
     }
@@ -308,9 +362,12 @@ export default function MyOrders() {
           <div className="mb-5 flex flex-wrap gap-2">
             {[
               { id: "all", label: "All Orders" },
+              { id: "confirmed", label: "Confirmed" },
+              { id: "pending", label: "Pending" },
               { id: "processing", label: "Processing" },
               { id: "shipped", label: "Shipped" },
               { id: "delivered", label: "Delivered" },
+              { id: "cancelled", label: "Cancelled" },
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -420,8 +477,9 @@ export default function MyOrders() {
                           <span className="rounded-full bg-[#EAF4E8] px-2 py-0.5 text-[10.5px] font-semibold text-[#185E28]">
                             {order.paymentMethod === "cod"
                               ? "Cash on Delivery"
-                              : "Online Paid"}
+                              : "Online Payment"}
                           </span>
+                          {getPaymentStatusBadge(order.paymentStatus, order.paymentMethod)}
                         </div>
 
                         <div>{getStatusBadge(order.orderStatus)}</div>
@@ -504,15 +562,35 @@ export default function MyOrders() {
                                 <div className="flex justify-between">
                                   <span>Payment Method:</span>
                                   <span className="font-semibold text-[#18382B]">
-                                    {order.paymentMethod === "cod" ? "Cash on Delivery (COD)" : "Online"}
+                                    {order.paymentMethod === "cod" ? "Cash on Delivery (COD)" : "Online Payment"}
                                   </span>
                                 </div>
                                 <div className="flex justify-between">
                                   <span>Payment Status:</span>
                                   <span className="font-semibold text-[#18382B] uppercase text-[11px]">
-                                    {order.paymentStatus === "pending" ? "Pay on Delivery" : order.paymentStatus}
+                                    {order.paymentStatus === "pending"
+                                      ? order.paymentMethod === "cod"
+                                        ? "Pay on Delivery"
+                                        : "Payment Pending"
+                                      : order.paymentStatus}
                                   </span>
                                 </div>
+                                {order.merchantTransactionId && (
+                                  <div className="flex justify-between gap-2">
+                                    <span>Merchant Order ID:</span>
+                                    <span className="font-mono font-medium text-[#18382B] text-[11px] truncate">
+                                      {order.merchantTransactionId}
+                                    </span>
+                                  </div>
+                                )}
+                                {order.transactionId && (
+                                  <div className="flex justify-between gap-2">
+                                    <span>Gateway Transaction ID:</span>
+                                    <span className="font-mono font-semibold text-[#18382B] text-[11px] truncate">
+                                      {order.transactionId}
+                                    </span>
+                                  </div>
+                                )}
                                 <div className="flex justify-between">
                                   <span>Delivery Fee:</span>
                                   <span className="font-semibold text-[#185E28]">

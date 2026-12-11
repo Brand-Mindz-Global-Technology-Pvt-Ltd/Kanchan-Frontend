@@ -21,6 +21,9 @@ export default function Cart() {
     clearCart,
     subtotal,
     totalSavings,
+    deliveryFee,
+    totalPayable,
+    freeShippingThreshold,
     isCartLoading,
     cartError,
     reloadCart,
@@ -314,6 +317,9 @@ export default function Cart() {
             <CartOrderSummary
               subtotal={subtotal}
               totalSavings={totalSavings}
+              deliveryFee={deliveryFee}
+              totalPayable={totalPayable}
+              freeShippingThreshold={freeShippingThreshold}
             />
 
             {/* Card 2: Kanchan Botanical Shield */}

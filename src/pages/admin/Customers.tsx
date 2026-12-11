@@ -85,6 +85,14 @@ function Customers({ onNavigate }: CustomersProps) {
     }
   }, [selectedCustomer]);
 
+  useEffect(() => {
+    if (!selectedCustomer) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [selectedCustomer]);
   // Fetch comprehensive customer details on demand when "View Details" is clicked
   const handleViewDetails = async (customerId: string) => {
     if (loadingCustomerId) return; // Prevent duplicate requests
@@ -293,7 +301,7 @@ function Customers({ onNavigate }: CustomersProps) {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-4 sm:space-y-6">
       <AdminPageHeader
         title="Customers"
         subtitle="Manage customer information and order statistics"
@@ -397,7 +405,7 @@ function Customers({ onNavigate }: CustomersProps) {
 
       {/* Main Customers Table Card */}
       {!isLoading && !fetchError && (
-        <div className="bg-white rounded-2xl p-6 shadow-sm border border-[#E8F0E5]">
+        <div className="bg-white rounded-2xl p-4 shadow-sm border sm:p-6 border-[#E8F0E5]">
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 mb-6">
             <div className="flex-1 max-w-md">
               <label className="block text-sm font-semibold text-[#06452E] mb-2">

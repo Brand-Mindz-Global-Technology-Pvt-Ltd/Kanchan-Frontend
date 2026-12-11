@@ -1,12 +1,6 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import AdminPageHeader from "../../components/admin/AdminPageHeader";
 import AdminTable from "../../components/admin/AdminTable";
-import catImg1 from "../../assets/categories/img-1.png";
-import catImg2 from "../../assets/categories/img-2.png";
-import catImg3 from "../../assets/categories/img-3.png";
-import catImg4 from "../../assets/categories/img-4.png";
-import catImg5 from "../../assets/categories/img-5.png";
-import catImg6 from "../../assets/categories/img-6.png";
 import {
   getCategoriesApi,
   createCategoryApi,
@@ -24,51 +18,73 @@ interface CategoriesProps {
   onNavigate?: (path: string) => void;
 }
 
-const CATEGORY_IMAGE_MAP: Record<string, string> = {
-  "img-1.png": catImg1,
-  "img-2.png": catImg2,
-  "img-3.png": catImg3,
-  "img-4.png": catImg4,
-  "img-5.png": catImg5,
-  "img-6.png": catImg6,
-};
-
 /**
- * Resolves a category image from database value to a displayable URL.
- * Handles backend /uploads/ paths, bundled asset paths, external URLs (http/https), and data/blob URIs.
+ * Resolves valid uploaded backend paths (/uploads/...) and HTTP/HTTPS/blob URLs.
+ * Returns null for empty or non-displayable image paths so UI renders a neutral placeholder.
  */
-export function resolveCategoryImage(imagePath?: string): string {
-  if (!imagePath) return catImg1;
+function getCategoryImageUrl(imagePath?: string): string | null {
+  const trimmed = imagePath?.trim();
+  if (!trimmed) return null;
 
   if (
-    imagePath.startsWith("http://") ||
-    imagePath.startsWith("https://") ||
-    imagePath.startsWith("data:") ||
-    imagePath.startsWith("blob:")
+    trimmed.startsWith("http://") ||
+    trimmed.startsWith("https://") ||
+    trimmed.startsWith("blob:")
   ) {
-    return imagePath;
+    return trimmed;
   }
 
-  // Handle uploaded images from backend: /uploads/... or uploads/...
-  if (imagePath.startsWith("/uploads/") || imagePath.startsWith("uploads/")) {
-    const cleanPath = imagePath.startsWith("/") ? imagePath : `/${imagePath}`;
+  if (trimmed.startsWith("/uploads/") || trimmed.startsWith("uploads/")) {
+    const cleanPath = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
     return `${API_BASE_URL}${cleanPath}`;
   }
 
-  const cleanPath = imagePath.split("?")[0];
-  const filename = cleanPath.split("/").pop()?.toLowerCase();
-  if (filename && CATEGORY_IMAGE_MAP[filename]) {
-    return CATEGORY_IMAGE_MAP[filename];
+  return null;
+}
+
+function NeutralImagePlaceholder({ className = "w-5 h-5" }: { className?: string }) {
+  return (
+    <div
+      className="w-full h-full flex items-center justify-center bg-[#F8F9F7] text-[#7A8C80]"
+      aria-hidden="true"
+    >
+      <svg
+        className={className}
+        fill="none"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+      >
+        <path
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeWidth={1.5}
+          d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
+        />
+      </svg>
+    </div>
+  );
+}
+
+function CategoryThumbnail({ image, name }: { image?: string; name: string }) {
+  const [hasError, setHasError] = useState(false);
+  const imageUrl = getCategoryImageUrl(image);
+
+  useEffect(() => {
+    setHasError(false);
+  }, [image]);
+
+  if (!imageUrl || hasError) {
+    return <NeutralImagePlaceholder />;
   }
 
-  for (const [key, assetUrl] of Object.entries(CATEGORY_IMAGE_MAP)) {
-    const baseKey = key.replace(".png", "");
-    if (imagePath.toLowerCase().includes(baseKey)) {
-      return assetUrl;
-    }
-  }
-
-  return imagePath || catImg1;
+  return (
+    <img
+      src={imageUrl}
+      alt={name}
+      className="w-full h-full object-cover"
+      onError={() => setHasError(true)}
+    />
+  );
 }
 
 function Categories({ onNavigate }: CategoriesProps) {
@@ -92,7 +108,27 @@ function Categories({ onNavigate }: CategoriesProps) {
   });
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string>("");
+  const [previewError, setPreviewError] = useState<boolean>(false);
   const [errors, setErrors] = useState<{ name?: string; image?: string }>({});
+  const previewObjectUrlRef = useRef<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const revokePreviewObjectUrl = useCallback(() => {
+    if (previewObjectUrlRef.current) {
+      URL.revokeObjectURL(previewObjectUrlRef.current);
+      previewObjectUrlRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      revokePreviewObjectUrl();
+    };
+  }, [revokePreviewObjectUrl]);
+
+  useEffect(() => {
+    setPreviewError(false);
+  }, [imagePreview]);
 
   // Fetch categories from backend API
   const loadCategories = useCallback(async () => {
@@ -118,6 +154,21 @@ function Categories({ onNavigate }: CategoriesProps) {
     loadCategories();
   }, [loadCategories]);
 
+  const handleCloseModal = useCallback(() => {
+    if (isSubmitting) return; // Prevent closing while API operation is in flight
+    revokePreviewObjectUrl();
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+    setIsModalOpen(false);
+    setEditingCategory(null);
+    setSelectedFile(null);
+    setImagePreview("");
+    setPreviewError(false);
+    setModalError(null);
+    setErrors({});
+  }, [isSubmitting, revokePreviewObjectUrl]);
+
   // Close modal on Escape key
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -127,8 +178,16 @@ function Categories({ onNavigate }: CategoriesProps) {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isModalOpen, isSubmitting]);
+  }, [isModalOpen, isSubmitting, handleCloseModal]);
 
+  useEffect(() => {
+    if (!isModalOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [isModalOpen]);
   // Auto-dismiss success feedback message after 4 seconds
   useEffect(() => {
     if (feedbackMessage) {
@@ -156,6 +215,10 @@ function Categories({ onNavigate }: CategoriesProps) {
   );
 
   const handleOpenAdd = () => {
+    revokePreviewObjectUrl();
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
     setEditingCategory(null);
     setFormData({
       name: "",
@@ -165,12 +228,17 @@ function Categories({ onNavigate }: CategoriesProps) {
     });
     setSelectedFile(null);
     setImagePreview("");
+    setPreviewError(false);
     setErrors({});
     setModalError(null);
     setIsModalOpen(true);
   };
 
   const handleEdit = (category: Category) => {
+    revokePreviewObjectUrl();
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
     setEditingCategory(category);
     setFormData({
       name: category.name,
@@ -179,7 +247,8 @@ function Categories({ onNavigate }: CategoriesProps) {
       status: category.status || "Active",
     });
     setSelectedFile(null);
-    setImagePreview(resolveCategoryImage(category.image));
+    setImagePreview(getCategoryImageUrl(category.image) || "");
+    setPreviewError(false);
     setErrors({});
     setModalError(null);
     setIsModalOpen(true);
@@ -215,16 +284,6 @@ function Categories({ onNavigate }: CategoriesProps) {
     }
   };
 
-  const handleCloseModal = () => {
-    if (isSubmitting) return; // Prevent closing while API operation is in flight
-    setIsModalOpen(false);
-    setEditingCategory(null);
-    setSelectedFile(null);
-    setImagePreview("");
-    setModalError(null);
-    setErrors({});
-  };
-
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -252,15 +311,23 @@ function Categories({ onNavigate }: CategoriesProps) {
       return;
     }
 
+    revokePreviewObjectUrl();
     setErrors((prev) => ({ ...prev, image: undefined }));
     setSelectedFile(file);
     const objectUrl = URL.createObjectURL(file);
+    previewObjectUrlRef.current = objectUrl;
+    setPreviewError(false);
     setImagePreview(objectUrl);
   };
 
   const handleRemoveImage = () => {
+    revokePreviewObjectUrl();
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
     setSelectedFile(null);
     setImagePreview("");
+    setPreviewError(false);
     setFormData((prev) => ({ ...prev, image: "" }));
   };
 
@@ -292,10 +359,8 @@ function Categories({ onNavigate }: CategoriesProps) {
     setIsSubmitting(true);
     setModalError(null);
 
-    const fallbackImage = "/src/assets/categories/img-1.png";
-
     try {
-      let finalImageUrl = formData.image;
+      let finalImageUrl = formData.image.trim();
 
       // 1. If a new image file was selected, upload raw binary to backend first
       if (selectedFile) {
@@ -317,33 +382,46 @@ function Categories({ onNavigate }: CategoriesProps) {
         const updatePayload: UpdateCategoryInput = {
           name: formData.name.trim(),
           description: formData.description.trim(),
+          image: finalImageUrl,
           status: formData.status,
         };
-        // Preserve existing category image path if no new image was uploaded
-        if (finalImageUrl?.trim()) {
-          updatePayload.image = finalImageUrl.trim();
-        } else if (editingCategory.image) {
-          updatePayload.image = editingCategory.image;
-        }
 
         const updated = await updateCategoryApi(editingCategory.id, updatePayload);
         setFeedbackMessage(`Category "${updated.name}" updated successfully!`);
         setErrorMessage(null);
-        handleCloseModal();
+        revokePreviewObjectUrl();
+        if (fileInputRef.current) {
+          fileInputRef.current.value = "";
+        }
+        setIsModalOpen(false);
+        setEditingCategory(null);
+        setSelectedFile(null);
+        setImagePreview("");
+        setPreviewError(false);
+        setErrors({});
         await loadCategories();
       } else {
         // Add new category via POST /api/categories
         const createPayload: CreateCategoryInput = {
           name: formData.name.trim(),
           description: formData.description.trim(),
-          image: finalImageUrl?.trim() || fallbackImage,
+          image: finalImageUrl,
           status: formData.status,
         };
 
         const created = await createCategoryApi(createPayload);
         setFeedbackMessage(`Category "${created.name}" added successfully!`);
         setErrorMessage(null);
-        handleCloseModal();
+        revokePreviewObjectUrl();
+        if (fileInputRef.current) {
+          fileInputRef.current.value = "";
+        }
+        setIsModalOpen(false);
+        setEditingCategory(null);
+        setSelectedFile(null);
+        setImagePreview("");
+        setPreviewError(false);
+        setErrors({});
         await loadCategories();
       }
     } catch (err: unknown) {
@@ -366,15 +444,7 @@ function Categories({ onNavigate }: CategoriesProps) {
       render: (_: string, row: Category) => (
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-lg overflow-hidden border border-[#E8F0E5] bg-[#F8F9F7] shrink-0">
-            <img
-              src={resolveCategoryImage(row.image)}
-              alt={row.name}
-              className="w-full h-full object-cover"
-              onError={(e) => {
-                // Fallback image if image path fails
-                (e.currentTarget as HTMLImageElement).src = catImg1;
-              }}
-            />
+            <CategoryThumbnail image={row.image} name={row.name} />
           </div>
           <div>
             <p className="font-semibold text-[#06452E]">{row.name}</p>
@@ -485,7 +555,7 @@ function Categories({ onNavigate }: CategoriesProps) {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-4 sm:space-y-6">
       <AdminPageHeader
         title="Categories"
         subtitle="Manage product categories and collections"
@@ -611,7 +681,7 @@ function Categories({ onNavigate }: CategoriesProps) {
 
       {/* Categories table card */}
       {!isLoading && !fetchError && (
-        <div className="bg-white rounded-2xl p-6 shadow-sm border border-[#E8F0E5]">
+        <div className="bg-white rounded-2xl p-4 shadow-sm border sm:p-6 border-[#E8F0E5]">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
             <div className="flex-1 max-w-md">
               <label className="block text-sm font-semibold text-[#06452E] mb-2">
@@ -650,6 +720,25 @@ function Categories({ onNavigate }: CategoriesProps) {
                 + Add First Category
               </button>
             </div>
+          ) : filteredCategories.length === 0 ? (
+            <div className="py-12 text-center">
+              <div className="w-12 h-12 mx-auto mb-3 text-[#7A8C80] bg-[#F8F9F7] rounded-full flex items-center justify-center border border-[#E8F0E5]">
+                <svg className="w-6 h-6 text-[#7A8C80]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 104.5 4.5a7.5 7.5 0 0012.15 12.15z" />
+                </svg>
+              </div>
+              <h4 className="text-base font-semibold text-[#06452E] mb-1">No matching categories</h4>
+              <p className="text-xs text-[#7A8C80] max-w-sm mx-auto mb-4">
+                No categories match "{searchTerm.trim()}". Try a different search term.
+              </p>
+              <button
+                type="button"
+                onClick={() => setSearchTerm("")}
+                className="cursor-pointer inline-flex items-center gap-2 px-4 py-2 border border-[#D4E0D4] text-[#06452E] rounded-xl font-semibold text-xs hover:bg-[#F8F9F7] transition-colors"
+              >
+                Clear Search
+              </button>
+            </div>
           ) : (
             <AdminTable columns={columns} data={filteredCategories} />
           )}
@@ -667,7 +756,7 @@ function Categories({ onNavigate }: CategoriesProps) {
             if (e.target === e.currentTarget && !isSubmitting) handleCloseModal();
           }}
         >
-          <div className="relative w-full max-w-lg bg-white rounded-2xl p-6 sm:p-8 shadow-2xl border border-[#E8F0E5] my-auto animate-scale-in">
+          <div className="relative my-auto max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-4 shadow-2xl border border-[#E8F0E5] animate-scale-in sm:p-8">
             {/* Modal Header */}
             <div className="flex items-center justify-between pb-4 mb-5 border-b border-[#E8F0E5]">
               <div>
@@ -747,7 +836,7 @@ function Categories({ onNavigate }: CategoriesProps) {
                       ? "border-red-400 bg-red-50/20"
                       : "border-[#D4E0D4]"
                   }`}
-                  placeholder="e.g. Tropical, Low Light, Bonsai..."
+                  placeholder="e.g. Indoor Foliage, Ceramic Planters, Soil Mix..."
                   autoFocus
                 />
                 {errors.name && (
@@ -785,11 +874,18 @@ function Categories({ onNavigate }: CategoriesProps) {
                       }`}
                     >
                       {imagePreview ? (
-                        <img
-                          src={imagePreview}
-                          alt="Category preview"
-                          className="w-full h-full object-cover rounded-lg"
-                        />
+                        previewError ? (
+                          <div className="w-full h-full rounded-lg overflow-hidden">
+                            <NeutralImagePlaceholder className="w-7 h-7" />
+                          </div>
+                        ) : (
+                          <img
+                            src={imagePreview}
+                            alt="Category preview"
+                            className="w-full h-full object-cover rounded-lg"
+                            onError={() => setPreviewError(true)}
+                          />
+                        )
                       ) : (
                         <div className="text-center p-3">
                           <svg
@@ -815,6 +911,7 @@ function Categories({ onNavigate }: CategoriesProps) {
                       )}
                     </div>
                     <input
+                      ref={fileInputRef}
                       type="file"
                       disabled={isSubmitting}
                       accept="image/png,image/jpeg,image/webp"

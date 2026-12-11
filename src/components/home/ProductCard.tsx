@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useShop } from "../../context/ShopContext";
 import { getCustomerToken } from "../../services/customerAuth";
+import ProductImage from "../product/ProductImage";
 
 export type Product = {
   id: string;
@@ -102,7 +103,7 @@ function ProductCard({
         className="relative aspect-[4/5] sm:aspect-square w-full overflow-hidden rounded-[14px] bg-[#F7F7F2] block cursor-pointer"
         aria-label={`View details for ${product.name}`}
       >
-        <img
+        <ProductImage
           src={product.image}
           alt={product.name}
           loading="lazy"

@@ -216,8 +216,8 @@ export function UpiPaymentPanel({
   onVerifyAndPay,
 }: UpiPaymentPanelProps) {
   const [upiId, setUpiId] = useState("aditi.botanica@okaxis");
-  const [isVerifying, setIsVerifying] = useState(false);
-  const [paySuccess, setPaySuccess] = useState(false);
+  const isVerifying = false;
+  const paySuccess = false;
 
   const quickHandles = ["@okaxis", "@okhdfcbank", "@ybl", "@paytm"];
 
@@ -228,12 +228,9 @@ export function UpiPaymentPanel({
 
   const handlePay = (e: React.FormEvent) => {
     e.preventDefault();
-    setIsVerifying(true);
-    setTimeout(() => {
-      setIsVerifying(false);
-      setPaySuccess(true);
-      if (onVerifyAndPay) onVerifyAndPay(upiId);
-    }, 1200);
+    if (onVerifyAndPay) {
+      onVerifyAndPay(upiId);
+    }
   };
 
   return (

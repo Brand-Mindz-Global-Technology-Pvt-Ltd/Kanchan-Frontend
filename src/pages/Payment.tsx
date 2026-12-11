@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useScrollReveal } from "../hooks/useScrollReveal";
 import { useShop } from "../context/ShopContext";
 import {
@@ -21,24 +21,45 @@ import { getCustomerToken } from "../services/customerAuth";
 import { fetchAddressesApi, type CustomerAddress } from "../services/addressApi";
 import {
   createOrderApi,
+  fetchCheckoutSummaryApi,
+  prepareOnlinePaymentApi,
+  fetchPaymentStatusApi,
   OrderApiError,
+  type BackendCheckoutSummary,
   type CustomerOrder,
+  type CustomerPaymentStatusData,
 } from "../services/orderApi";
 
-// Payment Method Options definition: COD is the primary active method
+function generateIdempotencyKey(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `kcg-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
+function getQueryMerchantOrderId(): string | null {
+  if (typeof window === "undefined") return null;
+  const params = new URLSearchParams(window.location.search);
+  const val = params.get("merchantOrderId")?.trim();
+  return val || null;
+}
+
+// Payment Method Options definition: COD & PhonePe Standard Checkout
 const paymentMethodOptions: PaymentMethodOption[] = [
+  {
+    id: "online",
+    title: "Online Payment (PhonePe Checkout)",
+    badge: "UPI / CARDS / NETBANKING",
+    subtitle:
+      "Pay securely via PhonePe Standard Checkout using UPI, Debit/Credit Cards, NetBanking, or Wallets.",
+    logos: ["PhonePe", "UPI", "Cards", "NetBanking"],
+  },
   {
     id: "cod",
     title: "Cash on Delivery / Pay at Doorstep",
-    badge: "RECOMMENDED & VERIFIED FOR LIVE PLANTS",
+    badge: "PAY ON DELIVERY",
     subtitle:
       "Pay securely via Cash or UPI QR scan when your fresh live specimens arrive safely at your doorstep.",
-  },
-  {
-    id: "upi",
-    title: "UPI & Instant QR",
-    subtitle: "Direct gateway verification temporarily unavailable for this region — please use Cash on Delivery.",
-    logos: ["GPay", "PhonePe", "Paytm"],
   },
 ];
 
@@ -105,27 +126,63 @@ const whatHappensNextSteps = [
 export default function Payment() {
   const {
     cartItems,
+    cartSummary,
+    totalCount,
     isCartLoading,
-    reloadCart,
+    isCartMutating,
+    subtotal: contextSubtotal,
+    totalSavings: contextTotalSavings,
+    deliveryFee: contextDeliveryFee,
+    totalPayable: contextTotalPayable,
+    freeShippingThreshold: contextThreshold,
     clearCart,
+    reloadCart,
     navigateTo,
     selectedAddressId,
   } = useShop();
 
-  // Selected payment method - COD only
-  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<string>("cod");
+  const [returnedMerchantOrderId, setReturnedMerchantOrderId] = useState<string | null>(() =>
+    getQueryMerchantOrderId()
+  );
+
+  // Selected payment method - supports both 'cod' and 'online'
+  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<"cod" | "online">(() =>
+    getQueryMerchantOrderId() ? "online" : "cod"
+  );
 
   // Authentication & address states
   const [isGuest, setIsGuest] = useState(false);
-  const [addresses, setAddresses] = useState<CustomerAddress[]>([]);
   const [activeAddress, setActiveAddress] = useState<CustomerAddress | null>(null);
   const [isLoadingAddress, setIsLoadingAddress] = useState(true);
+  const [checkoutSummary, setCheckoutSummary] = useState<BackendCheckoutSummary | null>(null);
+  const [isLoadingSummary, setIsLoadingSummary] = useState<boolean>(false);
 
-  // Order submission state
+  // Order & online verification state
   const [isPlacingOrder, setIsPlacingOrder] = useState(false);
   const [placedOrder, setPlacedOrder] = useState<CustomerOrder | null>(null);
   const [orderError, setOrderError] = useState<string | null>(null);
   const [isSuccessModalOpen, setIsSuccessModalOpen] = useState(false);
+  const [isVerifyingPayment, setIsVerifyingPayment] = useState(false);
+  const [verifiedPaymentStatus, setVerifiedPaymentStatus] =
+    useState<CustomerPaymentStatusData | null>(null);
+
+  const submitLockRef = useRef<boolean>(false);
+  const redirectingRef = useRef<boolean>(false);
+  const [idempotencyKey, setIdempotencyKey] = useState<string>(() => generateIdempotencyKey());
+
+  // Unlock submit state if browser restores checkout page via Back/Forward cache
+  useEffect(() => {
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted || redirectingRef.current) {
+        redirectingRef.current = false;
+        submitLockRef.current = false;
+        setIsPlacingOrder(false);
+        setIdempotencyKey(generateIdempotencyKey());
+      }
+    };
+    window.addEventListener("pageshow", handlePageShow);
+    return () => window.removeEventListener("pageshow", handlePageShow);
+  }, []);
 
   // Load customer addresses from database
   const loadAddressData = useCallback(async () => {
@@ -140,7 +197,6 @@ export default function Payment() {
     setIsLoadingAddress(true);
     try {
       const data = await fetchAddressesApi();
-      setAddresses(data);
 
       if (data.length > 0) {
         // Choose selected address or default address or first address
@@ -163,15 +219,123 @@ export default function Payment() {
     loadAddressData();
   }, [loadAddressData]);
 
+  const summarySyncKey = `${cartSummary?.updatedAt || ""}|${cartItems.length}|${totalCount}|${contextSubtotal}`;
+
+  // Regenerate idempotency key when checkout payload or address changes so new attempts get distinct keys
+  useEffect(() => {
+    setIdempotencyKey(generateIdempotencyKey());
+  }, [summarySyncKey, activeAddress?.id]);
+
+  // Verify returned PhonePe payment status strictly via backend API (never trust redirect URL alone)
+  const verifyReturnedPaymentStatus = useCallback(
+    async (merchantOrderId: string) => {
+      const token = getCustomerToken();
+      if (!token) {
+        setIsGuest(true);
+        return;
+      }
+
+      setIsVerifyingPayment(true);
+      setOrderError(null);
+      try {
+        const statusData = await fetchPaymentStatusApi(merchantOrderId);
+        setVerifiedPaymentStatus(statusData);
+
+        if (statusData.status === "paid") {
+          if (statusData.order) {
+            setPlacedOrder(statusData.order);
+          }
+          // Sync cart from MySQL (backend selectively removes only purchased items)
+          await reloadCart();
+          setIsSuccessModalOpen(true);
+        } else if (statusData.status === "failed") {
+          setOrderError(
+            statusData.failureReason ||
+              "Your online payment was not completed. Your cart items are safe—you can retry payment or use Cash on Delivery."
+          );
+          setIdempotencyKey(generateIdempotencyKey());
+        }
+      } catch (err: unknown) {
+        if (err instanceof OrderApiError) {
+          setOrderError(err.message);
+        } else {
+          setOrderError(
+            err instanceof Error ? err.message : "Unable to verify payment status."
+          );
+        }
+      } finally {
+        setIsVerifyingPayment(false);
+      }
+    },
+    [reloadCart]
+  );
+
+  useEffect(() => {
+    const queryOrderId = getQueryMerchantOrderId();
+    if (queryOrderId) {
+      setReturnedMerchantOrderId(queryOrderId);
+      setSelectedPaymentMethod("online");
+      verifyReturnedPaymentStatus(queryOrderId);
+    }
+  }, [verifyReturnedPaymentStatus]);
+
+  // Fetch authoritative server-side checkout pricing summary from backend
+  useEffect(() => {
+    if (placedOrder || returnedMerchantOrderId) return;
+    const token = getCustomerToken();
+    if (!token) {
+      setCheckoutSummary(null);
+      setIsLoadingSummary(false);
+      return;
+    }
+    if (isCartLoading || isCartMutating) {
+      setCheckoutSummary(null);
+      return;
+    }
+
+    let isMounted = true;
+    setIsLoadingSummary(true);
+    fetchCheckoutSummaryApi()
+      .then((summary) => {
+        if (isMounted) setCheckoutSummary(summary);
+      })
+      .catch(() => {
+        if (isMounted) setCheckoutSummary(null);
+      })
+      .finally(() => {
+        if (isMounted) setIsLoadingSummary(false);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [summarySyncKey, isCartLoading, isCartMutating, placedOrder, returnedMerchantOrderId]);
+
   useScrollReveal([selectedPaymentMethod]);
 
-  // Server-matching calculation
-  const subtotal = cartItems.reduce(
-    (acc, item) => acc + item.price * item.quantity,
-    0
-  );
-  const deliveryCost = 0;
-  const totalPayable = subtotal;
+  // Authoritative server-calculated totals only (never override delivery fee in frontend)
+  const subtotal = placedOrder
+    ? placedOrder.subtotal
+    : verifiedPaymentStatus?.status === "paid"
+    ? verifiedPaymentStatus.totalAmount
+    : checkoutSummary?.subtotal ?? contextSubtotal;
+  const totalSavings = placedOrder
+    ? placedOrder.totalSavings
+    : checkoutSummary?.totalSavings ?? contextTotalSavings;
+  const deliveryCost = placedOrder
+    ? placedOrder.deliveryFee
+    : checkoutSummary
+    ? checkoutSummary.deliveryFee
+    : contextDeliveryFee;
+  const totalPayable = placedOrder
+    ? placedOrder.totalAmount
+    : verifiedPaymentStatus?.status === "paid"
+    ? verifiedPaymentStatus.totalAmount
+    : checkoutSummary
+    ? checkoutSummary.totalPayable
+    : contextTotalPayable;
+  const freeShippingThreshold =
+    checkoutSummary?.freeShippingThreshold ?? contextThreshold;
 
   // Format delivery address for display
   const currentDeliveryAddress: DeliveryAddressSummary | null = activeAddress
@@ -193,22 +357,34 @@ export default function Payment() {
       }
     : null;
 
-  // Format cart items for order summary card
-  const summaryItemsToRender: SummaryOrderItem[] = cartItems.map((ci) => ({
-    id: ci.id,
-    name: ci.name,
-    subtitle: ci.variant || "Live Specimen",
-    badge: "Live Specimen",
-    price: ci.price,
-    originalPrice: ci.originalPrice,
-    quantity: ci.quantity,
-    image: ci.image,
-  }));
+  // Format cart items (or placed order snapshot after cart clearance) for order summary card
+  const summaryItemsToRender: SummaryOrderItem[] =
+    placedOrder && placedOrder.items.length > 0
+      ? placedOrder.items.map((oi) => ({
+          id: `${oi.productId}-${oi.variant || ""}`,
+          name: oi.productName,
+          subtitle: oi.variant || "Live Specimen",
+          badge: "Confirmed",
+          price: oi.price,
+          originalPrice: oi.originalPrice,
+          quantity: oi.quantity,
+          image: oi.image,
+        }))
+      : cartItems.map((ci) => ({
+          id: ci.id,
+          name: ci.name,
+          subtitle: ci.variant || "Live Specimen",
+          badge: "Live Specimen",
+          price: ci.price,
+          originalPrice: ci.originalPrice,
+          quantity: ci.quantity,
+          image: ci.image,
+        }));
 
-  // Handle Cash on Delivery Order Confirmation
+  // Handle Order Confirmation (COD or PhonePe Online Standard Checkout)
   const handleConfirmPayment = async () => {
     // 1. Prevent duplicate submission
-    if (isPlacingOrder || placedOrder) return;
+    if (submitLockRef.current || isPlacingOrder || placedOrder || isVerifyingPayment) return;
 
     setOrderError(null);
 
@@ -219,7 +395,12 @@ export default function Payment() {
       return;
     }
 
-    // 3. Cart check
+    // 3. Cart check & pending mutation guard
+    if (isCartMutating || isCartLoading || isLoadingSummary || totalPayable === null) {
+      setOrderError("Please wait while we finish updating your cart totals.");
+      return;
+    }
+
     if (cartItems.length === 0) {
       setOrderError("Your shopping bag is empty. Please add plants before checking out.");
       return;
@@ -233,10 +414,28 @@ export default function Payment() {
       return;
     }
 
+    submitLockRef.current = true;
     setIsPlacingOrder(true);
 
     try {
-      // 5. Call real backend API
+      if (selectedPaymentMethod === "online") {
+        // 5a. Prepare PhonePe hosted checkout (never creates order or clears cart upfront)
+        const prepared = await prepareOnlinePaymentApi({
+          deliveryAddressId: activeAddress.id,
+          idempotencyKey,
+        });
+
+        if (!prepared.checkoutUrl) {
+          throw new OrderApiError("Gateway checkout URL was not returned by server.");
+        }
+
+        // Keep button/lock disabled while browser navigates to PhonePe
+        redirectingRef.current = true;
+        window.location.assign(prepared.checkoutUrl);
+        return;
+      }
+
+      // 5b. COD order creation
       const created = await createOrderApi({
         deliveryAddressId: activeAddress.id,
         paymentMethod: "cod",
@@ -244,10 +443,9 @@ export default function Payment() {
 
       setPlacedOrder(created);
 
-      // 6. Clear frontend cart state only after successful creation
+      // 6. Clear frontend cart state only after successful COD order creation
       try {
-        clearCart();
-        if (reloadCart) reloadCart();
+        await clearCart();
       } catch {
         // Ignored
       }
@@ -255,14 +453,24 @@ export default function Payment() {
       // 7. Open celebration modal
       setIsSuccessModalOpen(true);
     } catch (err: unknown) {
+      redirectingRef.current = false;
+      if (selectedPaymentMethod === "online") {
+        // Prepare failed: rotate key only if not a duplicate-in-progress error
+        if (err instanceof OrderApiError && err.code !== "DUPLICATE_PAYMENT_REQUEST") {
+          setIdempotencyKey(generateIdempotencyKey());
+        }
+      }
       if (err instanceof OrderApiError) {
         setOrderError(err.message);
       } else {
-        const msg = err instanceof Error ? err.message : "Failed to place order";
+        const msg = err instanceof Error ? err.message : "Failed to process checkout";
         setOrderError(msg);
       }
     } finally {
-      setIsPlacingOrder(false);
+      if (!redirectingRef.current) {
+        submitLockRef.current = false;
+        setIsPlacingOrder(false);
+      }
     }
   };
 
@@ -428,26 +636,37 @@ export default function Payment() {
                 </div>
               </div>
 
-              {/* Payment Methods List: COD active */}
+              {/* Payment Methods List: Online (PhonePe) & COD */}
               <div className="mt-3.5 sm:mt-4 space-y-3 w-full min-w-0">
                 {paymentMethodOptions.map((opt) => {
                   const isSelected = selectedPaymentMethod === opt.id;
-                  const isAvailable = opt.id === "cod";
 
                   return (
-                    <div
-                      key={opt.id}
-                      className={!isAvailable ? "opacity-60 cursor-not-allowed" : ""}
-                    >
+                    <div key={opt.id}>
                       <PaymentOptionCard
                         option={opt}
                         isSelected={isSelected}
                         onSelect={(id) => {
-                          if (id === "cod") {
-                            setSelectedPaymentMethod("cod");
+                          if (isPlacingOrder || isVerifyingPayment || placedOrder) return;
+                          if (id === "cod" || id === "online") {
+                            setOrderError(null);
+                            setSelectedPaymentMethod(id);
                           }
                         }}
                       >
+                        {opt.id === "online" && (
+                          <div className="rounded-[12px] bg-[#EAF4E8] p-3 text-[12px] text-[#1B6E32] flex items-start gap-2">
+                            <span className="text-[14px]">🔒</span>
+                            <div>
+                              <p className="font-semibold">
+                                Encrypted PhonePe Hosted Checkout
+                              </p>
+                              <p className="mt-0.5 text-[#3C6442]">
+                                You will be redirected securely to PhonePe to complete payment via UPI, Card, or NetBanking. Your order is confirmed immediately once PhonePe verifies payment.
+                              </p>
+                            </div>
+                          </div>
+                        )}
                         {opt.id === "cod" && (
                           <div className="rounded-[12px] bg-[#EAF4E8] p-3 text-[12px] text-[#1B6E32] flex items-start gap-2">
                             <span className="text-[14px]">🌿</span>
@@ -466,6 +685,83 @@ export default function Payment() {
                   );
                 })}
               </div>
+
+              {/* PhonePe Return Status Verification Card */}
+              {returnedMerchantOrderId && (
+                <div className="mt-4 rounded-[16px] border border-[#D4E2D0] bg-[#F8FAF7] p-4">
+                  {isVerifyingPayment ? (
+                    <div className="flex items-center gap-3 text-[#06452E]">
+                      <svg className="h-5 w-5 animate-spin shrink-0" viewBox="0 0 24 24" fill="none">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
+                      </svg>
+                      <div>
+                        <p className="text-[13px] font-bold">
+                          Verifying Payment with PhonePe...
+                        </p>
+                        <p className="text-[11.5px] text-[#5E7163]">
+                          Reference: <span className="font-mono">{returnedMerchantOrderId}</span>. Please do not refresh or close this tab.
+                        </p>
+                      </div>
+                    </div>
+                  ) : verifiedPaymentStatus?.status === "paid" ? (
+                    <div className="space-y-1.5 text-[12.5px] text-[#1B6E32]">
+                      <p className="font-bold">
+                        ✓ Online Payment Verified &amp; Order Confirmed
+                      </p>
+                      <p className="text-[#3C6442]">
+                        Merchant Order ID: <span className="font-mono font-semibold">{verifiedPaymentStatus.merchantOrderId}</span>
+                        {verifiedPaymentStatus.gatewayTransactionId && (
+                          <>
+                            {" "}&bull; Gateway Txn ID:{" "}
+                            <span className="font-mono font-semibold">
+                              {verifiedPaymentStatus.gatewayTransactionId}
+                            </span>
+                          </>
+                        )}
+                      </p>
+                    </div>
+                  ) : verifiedPaymentStatus?.status === "failed" ? (
+                    <div className="space-y-2 text-[12.5px] text-[#9B1C1C]">
+                      <p className="font-bold">
+                        Payment Failed ({verifiedPaymentStatus.merchantOrderId})
+                      </p>
+                      <p className="text-[12px]">
+                        {verifiedPaymentStatus.failureReason ||
+                          "No amount was captured for this order. Your cart items remain preserved."}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReturnedMerchantOrderId(null);
+                          setVerifiedPaymentStatus(null);
+                          setOrderError(null);
+                          window.history.replaceState({}, "", "/payment");
+                        }}
+                        className="cursor-pointer rounded-[8px] bg-[#9B1C1C] px-3 py-1.5 text-[11.5px] font-semibold text-white hover:bg-[#7F1D1D]"
+                      >
+                        Try Payment Again
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="space-y-2 text-[12.5px] text-[#92400E]">
+                      <p className="font-bold">
+                        Payment Confirmation Pending ({returnedMerchantOrderId})
+                      </p>
+                      <p className="text-[12px]">
+                        We are awaiting final confirmation from PhonePe. Your cart has not been cleared and no duplicate charge will be made.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => verifyReturnedPaymentStatus(returnedMerchantOrderId)}
+                        className="cursor-pointer rounded-[8px] bg-[#06452E] px-3 py-1.5 text-[11.5px] font-semibold text-white hover:bg-[#043322]"
+                      >
+                        Refresh Payment Status
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* What Happens Next? Section */}
@@ -584,7 +880,8 @@ export default function Payment() {
               <div className="mt-2.5 space-y-1.5 text-[12px] sm:text-[12.5px]">
                 <div className="flex items-center justify-between text-[#5E7163]">
                   <span>
-                    Bag Subtotal ({cartItems.length} {cartItems.length === 1 ? "item" : "items"})
+                    Bag Subtotal ({placedOrder ? placedOrder.itemCount : cartItems.length}{" "}
+                    {(placedOrder ? placedOrder.itemCount : cartItems.length) === 1 ? "item" : "items"})
                   </span>
                   <span className="font-semibold text-[#18382B]">
                     ₹{subtotal.toLocaleString("en-IN")}
@@ -606,10 +903,40 @@ export default function Payment() {
 
                 <div className="flex items-center justify-between text-[#5E7163]">
                   <span>Delivery Cost</span>
-                  <span className="font-semibold text-[#1B6E32]">
-                    {deliveryCost === 0 ? "FREE" : `₹${deliveryCost}`}
+                  <span
+                    className={`font-semibold ${
+                      deliveryCost === 0 ? "text-[#1B6E32]" : "text-[#18382B]"
+                    }`}
+                  >
+                    {cartItems.length === 0 && !placedOrder
+                      ? "₹0"
+                      : !placedOrder && (deliveryCost === null || isCartLoading || isCartMutating || isLoadingSummary)
+                      ? "Calculating..."
+                      : deliveryCost === 0
+                      ? "FREE"
+                      : `₹${(deliveryCost ?? 0).toLocaleString("en-IN")}`}
                   </span>
                 </div>
+
+                {totalSavings > 0 && (
+                  <div className="flex items-center justify-between text-[#1B6E32]">
+                    <span>Product Savings</span>
+                    <span className="font-semibold">
+                      - ₹{totalSavings.toLocaleString("en-IN")}
+                    </span>
+                  </div>
+                )}
+
+                {cartItems.length > 0 &&
+                  !placedOrder &&
+                  !isCartMutating &&
+                  !isLoadingSummary &&
+                  deliveryCost !== null &&
+                  deliveryCost > 0 && (
+                    <p className="text-[10.5px] text-[#718073]">
+                      Add ₹{Math.max(0, freeShippingThreshold - subtotal).toLocaleString("en-IN")} more for free delivery (₹{freeShippingThreshold}+).
+                    </p>
+                  )}
               </div>
 
               {/* Divider & Total Payable */}
@@ -619,11 +946,17 @@ export default function Payment() {
                     Total Payable
                   </span>
                   <span className="font-serif-heading text-[20px] font-bold text-[#06452E] sm:text-[22px]">
-                    ₹{totalPayable.toLocaleString("en-IN")}
+                    {cartItems.length === 0 && !placedOrder
+                      ? "₹0"
+                      : !placedOrder && (totalPayable === null || isCartLoading || isCartMutating || isLoadingSummary)
+                      ? "Calculating..."
+                      : `₹${(totalPayable ?? 0).toLocaleString("en-IN")}`}
                   </span>
                 </div>
                 <p className="mt-0.5 text-[10.5px] text-[#718073]">
-                  Cash on Delivery &bull; Inclusive of all taxes
+                  {selectedPaymentMethod === "online"
+                    ? "PhonePe Online Checkout • Inclusive of all taxes"
+                    : "Cash on Delivery • Inclusive of all taxes"}
                 </p>
               </div>
 
@@ -634,13 +967,22 @@ export default function Payment() {
                 </div>
               )}
 
-              {/* Confirm COD Order CTA Button */}
+              {/* Confirm Order / Pay Now CTA Button */}
               <button
                 type="button"
                 onClick={handleConfirmPayment}
                 disabled={
                   isPlacingOrder ||
+                  isVerifyingPayment ||
                   Boolean(placedOrder) ||
+                  Boolean(
+                    returnedMerchantOrderId &&
+                      verifiedPaymentStatus?.status !== "failed"
+                  ) ||
+                  isCartMutating ||
+                  isCartLoading ||
+                  isLoadingSummary ||
+                  totalPayable === null ||
                   cartItems.length === 0 ||
                   !activeAddress
                 }
@@ -652,13 +994,35 @@ export default function Payment() {
                       <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                       <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
                     </svg>
-                    Placing COD Order...
+                    {selectedPaymentMethod === "online"
+                      ? "Redirecting to PhonePe..."
+                      : "Placing COD Order..."}
+                  </span>
+                ) : isVerifyingPayment ? (
+                  <span className="flex items-center gap-2">
+                    <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
+                    </svg>
+                    Verifying Payment...
                   </span>
                 ) : placedOrder ? (
                   <span className="flex items-center gap-2">
                     <span>&#10003;</span>
                     <span>Order Placed Successfully!</span>
                   </span>
+                ) : selectedPaymentMethod === "online" ? (
+                  <>
+                    <span>
+                      Pay Now{" "}
+                      {totalPayable !== null
+                        ? `₹${totalPayable.toLocaleString("en-IN")}`
+                        : ""}
+                    </span>
+                    <span className="text-[16px]" aria-hidden="true">
+                      &rarr;
+                    </span>
+                  </>
                 ) : (
                   <>
                     <span>Place COD Order</span>
@@ -717,14 +1081,21 @@ export default function Payment() {
       {/* Premium Order Confirmation Celebration Popup */}
       <OrderSuccessModal
         isOpen={isSuccessModalOpen}
-        orderId={placedOrder?.orderNumber || ""}
+        orderId={placedOrder?.orderNumber || verifiedPaymentStatus?.merchantOrderId || ""}
         onClose={() => setIsSuccessModalOpen(false)}
         onViewOrders={() => {
           setIsSuccessModalOpen(false);
           navigateTo("/my-orders");
         }}
-        totalAmount={placedOrder?.totalAmount || totalPayable}
-        itemCount={placedOrder?.itemCount || summaryItemsToRender.reduce((s, i) => s + i.quantity, 0)}
+        isViewOrderDisabled={false}
+        totalAmount={
+          placedOrder?.totalAmount ??
+          verifiedPaymentStatus?.totalAmount ??
+          (totalPayable ?? subtotal)
+        }
+        itemCount={
+          placedOrder?.itemCount || summaryItemsToRender.reduce((s, i) => s + i.quantity, 0)
+        }
       />
     </div>
   );

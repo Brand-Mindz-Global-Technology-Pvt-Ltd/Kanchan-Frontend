@@ -15,6 +15,10 @@ import BotanicalLeaf from "../components/about/BotanicalLeaf";
 import AboutEdgeLeaves from "../components/about/AboutEdgeLeaves";
 import { getCustomerToken } from "../services/customerAuth";
 import {
+  fetchCheckoutSummaryApi,
+  type BackendCheckoutSummary,
+} from "../services/orderApi";
+import {
   fetchAddressesApi,
   createAddressApi,
   updateAddressApi,
@@ -54,8 +58,19 @@ export default function Address() {
     selectedAddressId,
     setSelectedAddressId,
     cartItems,
-    subtotal,
+    cartSummary,
+    totalCount,
+    subtotal: contextSubtotal,
+    totalSavings: contextTotalSavings,
+    deliveryFee: contextDeliveryFee,
+    totalPayable: contextTotalPayable,
+    freeShippingThreshold: contextThreshold,
+    isCartLoading,
+    isCartMutating,
   } = useShop();
+
+  const [checkoutSummary, setCheckoutSummary] = useState<BackendCheckoutSummary | null>(null);
+  const [isLoadingSummary, setIsLoadingSummary] = useState<boolean>(false);
 
   // Backend addresses state
   const [customerAddresses, setCustomerAddresses] = useState<CustomerAddress[]>([]);
@@ -113,10 +128,50 @@ export default function Address() {
     loadAddresses();
   }, [loadAddresses]);
 
+  const summarySyncKey = `${cartSummary?.updatedAt || ""}|${cartItems.length}|${totalCount}|${contextSubtotal}`;
+
+  useEffect(() => {
+    const token = getCustomerToken();
+    if (!token) {
+      setCheckoutSummary(null);
+      setIsLoadingSummary(false);
+      return;
+    }
+    if (isCartLoading || isCartMutating) {
+      setCheckoutSummary(null);
+      return;
+    }
+    let mounted = true;
+    setIsLoadingSummary(true);
+    fetchCheckoutSummaryApi()
+      .then((summary) => {
+        if (mounted) setCheckoutSummary(summary);
+      })
+      .catch(() => {
+        if (mounted) setCheckoutSummary(null);
+      })
+      .finally(() => {
+        if (mounted) setIsLoadingSummary(false);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [summarySyncKey, isCartLoading, isCartMutating]);
+
   useScrollReveal([customerAddresses.length]);
 
-  const deliveryCost = 0;
-  const totalPayable = subtotal;
+  const subtotal = checkoutSummary?.subtotal ?? contextSubtotal;
+  const totalSavings = checkoutSummary?.totalSavings ?? contextTotalSavings;
+  const deliveryCost = checkoutSummary ? checkoutSummary.deliveryFee : contextDeliveryFee;
+  const totalPayable = checkoutSummary ? checkoutSummary.totalPayable : contextTotalPayable;
+  const freeShippingThreshold = checkoutSummary?.freeShippingThreshold ?? contextThreshold;
+  const isPricingPending =
+    isCartLoading ||
+    isCartMutating ||
+    isLoadingSummary ||
+    deliveryCost === null ||
+    totalPayable === null;
+  const isCheckoutBlocked = cartItems.length === 0 || isPricingPending;
 
   const summaryItemsToRender: SummaryOrderItem[] =
     cartItems.length > 0
@@ -832,10 +887,35 @@ export default function Address() {
 
                 <div className="flex items-center justify-between text-[#5E7163]">
                   <span>Delivery Cost</span>
-                  <span className="font-semibold text-[#1B6E32]">
-                    {deliveryCost === 0 ? "FREE" : `₹${deliveryCost}`}
+                  <span
+                    className={`font-semibold ${
+                      deliveryCost === 0 ? "text-[#1B6E32]" : "text-[#18382B]"
+                    }`}
+                  >
+                    {cartItems.length === 0
+                      ? "₹0"
+                      : isPricingPending
+                      ? "Calculating..."
+                      : deliveryCost === 0
+                      ? "FREE"
+                      : `₹${(deliveryCost ?? 0).toLocaleString("en-IN")}`}
                   </span>
                 </div>
+
+                {totalSavings > 0 && (
+                  <div className="flex items-center justify-between text-[#1B6E32]">
+                    <span>Product Savings</span>
+                    <span className="font-semibold">
+                      - ₹{totalSavings.toLocaleString("en-IN")}
+                    </span>
+                  </div>
+                )}
+
+                {cartItems.length > 0 && !isPricingPending && deliveryCost !== null && deliveryCost > 0 && (
+                  <p className="text-[11px] text-[#718073]">
+                    Add ₹{Math.max(0, freeShippingThreshold - subtotal).toLocaleString("en-IN")} more for free delivery (₹{freeShippingThreshold}+).
+                  </p>
+                )}
               </div>
 
               {/* Divider & Total Payable */}
@@ -845,7 +925,11 @@ export default function Address() {
                     Total Payable
                   </span>
                   <span className="font-serif-heading text-[22px] font-bold text-[#06452E] sm:text-[24px]">
-                    ₹{totalPayable.toLocaleString("en-IN")}
+                    {cartItems.length === 0
+                      ? "₹0"
+                      : isPricingPending
+                      ? "Calculating..."
+                      : `₹${(totalPayable ?? 0).toLocaleString("en-IN")}`}
                   </span>
                 </div>
                 <p className="mt-0.5 text-[11px] text-[#718073]">
@@ -856,9 +940,19 @@ export default function Address() {
               {/* Proceed to Secure Checkout Button */}
               <a
                 href="/payment"
-                className="btn-premium mt-4 hidden md:flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-[12px] bg-[#06452E] px-6 text-[13px] font-bold uppercase tracking-wider text-white shadow-sm active:scale-98"
+                aria-disabled={isCheckoutBlocked}
+                onClick={(e) => {
+                  if (isCheckoutBlocked) {
+                    e.preventDefault();
+                  }
+                }}
+                className={`btn-premium mt-4 hidden md:flex h-12 w-full items-center justify-center gap-2 rounded-[12px] bg-[#06452E] px-6 text-[13px] font-bold uppercase tracking-wider text-white shadow-sm ${
+                  isCheckoutBlocked
+                    ? "opacity-60 cursor-not-allowed"
+                    : "cursor-pointer active:scale-98"
+                }`}
               >
-                <span>PROCEED TO SECURE CHECKOUT</span>
+                <span>{isCartMutating ? "UPDATING CART..." : "PROCEED TO SECURE CHECKOUT"}</span>
                 <span className="text-[16px]" aria-hidden="true">&rarr;</span>
               </a>
             </div>
@@ -889,7 +983,9 @@ export default function Address() {
                   TOTAL PAYABLE
                 </span>
                 <span className="mt-0.5 font-sans text-[17px] sm:text-[18.5px] font-bold tracking-tight text-[#06452E] leading-tight whitespace-nowrap">
-                  ₹{totalPayable.toLocaleString("en-IN")}
+                  {isPricingPending
+                    ? "..."
+                    : `₹${(totalPayable ?? 0).toLocaleString("en-IN")}`}
                 </span>
                 <button
                   type="button"
@@ -906,9 +1002,19 @@ export default function Address() {
               {/* Right Side: Primary Payment Action */}
               <a
                 href="/payment"
-                className="flex h-10.5 sm:h-11 shrink-0 items-center justify-center gap-1.5 rounded-[12px] bg-[#06452E] px-3.5 sm:px-5 text-[11px] sm:text-[12.5px] font-bold uppercase tracking-wide text-white shadow-sm transition hover:bg-[#043824] active:scale-95 whitespace-nowrap font-sans"
+                aria-disabled={isCheckoutBlocked}
+                onClick={(e) => {
+                  if (isCheckoutBlocked) {
+                    e.preventDefault();
+                  }
+                }}
+                className={`flex h-10.5 sm:h-11 shrink-0 items-center justify-center gap-1.5 rounded-[12px] bg-[#06452E] px-3.5 sm:px-5 text-[11px] sm:text-[12.5px] font-bold uppercase tracking-wide text-white shadow-sm transition whitespace-nowrap font-sans ${
+                  isCheckoutBlocked
+                    ? "opacity-60 cursor-not-allowed"
+                    : "hover:bg-[#043824] active:scale-95"
+                }`}
               >
-                <span>PROCEED TO PAYMENT</span>
+                <span>{isCartMutating ? "UPDATING..." : "PROCEED TO PAYMENT"}</span>
                 <span className="text-[13px] sm:text-[14px]" aria-hidden="true">
                   &rarr;
                 </span>

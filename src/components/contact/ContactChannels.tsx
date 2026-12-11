@@ -76,7 +76,7 @@ export default function ContactChannels() {
               </div>
               <div className="cu-sans" style={{ fontSize: 15, fontWeight: 700, color: "#143826", marginBottom: 8 }}>Visit Us</div>
               <div className="cu-sans" style={{ fontSize: 12, color: "#587060", lineHeight: 1.55 }}>
-                125 Greenery St, Koramangala,<br />Bangalore, KA 560001
+                Chennai,<br />Perambur, Chennai
               </div>
             </div>
             <a
@@ -126,11 +126,11 @@ export default function ContactChannels() {
               </div>
               <div className="cu-sans" style={{ fontSize: 15, fontWeight: 700, color: "#143826", marginBottom: 8 }}>Call Us</div>
               <div className="cu-sans" style={{ fontSize: 12, color: "#587060", lineHeight: 1.55 }}>
-                +91 99834 43720<br />+91 80 4123 9980
+                +91 8754461144<br />
               </div>
             </div>
             <a
-              href="tel:+919983443720"
+              href="tel:+918754461144"
               className="cu-sans"
               style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, fontWeight: 600, color: "#143826", textDecoration: "none", marginTop: 14 }}
             >
@@ -174,11 +174,11 @@ export default function ContactChannels() {
               </div>
               <div className="cu-sans" style={{ fontSize: 15, fontWeight: 700, color: "#143826", marginBottom: 8 }}>Email Us</div>
               <div className="cu-sans" style={{ fontSize: 12, color: "#587060", lineHeight: 1.55 }}>
-                info@kanchangarden.com<br />orders@kanchangarden.com
+                kanchangarden2026@gmail.com<br />
               </div>
             </div>
             <a
-              href="mailto:info@kanchangarden.com"
+              href="mailto:kanchangarden2026@gmail.com"
               className="cu-sans"
               style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, fontWeight: 600, color: "#143826", textDecoration: "none", marginTop: 14 }}
             >

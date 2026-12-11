@@ -4,11 +4,12 @@ import AdminTable from "../../components/admin/AdminTable";
 import {
   getAdminOrdersApi,
   updateAdminOrderStatusApi,
+  markCodOrderPaidApi,
   AdminOrderApiError,
   type AdminOrder,
   type AdminOrderStatus,
 } from "../../services/adminOrderApi";
-import { resolveProductImage } from "../../services/productApi";
+import ProductImage from "../../components/product/ProductImage";
 
 interface OrdersProps {
   onNavigate?: (path: string) => void;
@@ -20,6 +21,7 @@ function Orders({ onNavigate }: OrdersProps) {
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [filterStatus, setFilterStatus] = useState("all");
+  const [filterPaymentStatus, setFilterPaymentStatus] = useState("all");
 
   // Feedback notifications
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
@@ -27,6 +29,7 @@ function Orders({ onNavigate }: OrdersProps) {
 
   // Status updating state (locks duplicate clicks per order)
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
+  const [collectingOrderId, setCollectingOrderId] = useState<string | null>(null);
 
   // Details modal state
   const [selectedOrder, setSelectedOrder] = useState<AdminOrder | null>(null);
@@ -88,6 +91,14 @@ function Orders({ onNavigate }: OrdersProps) {
     }
   }, [selectedOrder]);
 
+  useEffect(() => {
+    if (!selectedOrder) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [selectedOrder]);
   // Handle live status update via backend PATCH API
   const handleStatusUpdate = async (
     orderId: string,
@@ -137,7 +148,56 @@ function Orders({ onNavigate }: OrdersProps) {
     }
   };
 
-  // Filter orders by search term and status
+  // Handle live COD payment collection update via backend PATCH API
+  const handleMarkCodPaid = async (order: AdminOrder) => {
+    if (order.paymentMethod === "online") {
+      setErrorMessage(
+        `Order ${order.orderNumber} is an online payment order and cannot be manually marked as paid.`
+      );
+      return;
+    }
+    if (order.orderStatus === "cancelled") {
+      setErrorMessage(
+        `Order ${order.orderNumber} is cancelled and cannot be marked as paid.`
+      );
+      return;
+    }
+    if (order.paymentStatus !== "pending") {
+      setErrorMessage(
+        `Order ${order.orderNumber} payment status is '${order.paymentStatus}' and cannot be marked as paid.`
+      );
+      return;
+    }
+
+    setCollectingOrderId(order.id);
+    setErrorMessage(null);
+    setFeedbackMessage(null);
+
+    try {
+      const updatedOrder = await markCodOrderPaidApi(order.id);
+      setOrders((prev) =>
+        prev.map((o) => (o.id === order.id ? updatedOrder : o))
+      );
+      setSelectedOrder((prev) =>
+        prev && prev.id === order.id ? updatedOrder : prev
+      );
+      setFeedbackMessage(
+        `COD payment for order ${order.orderNumber} marked as PAID.`
+      );
+    } catch (err: unknown) {
+      const msg =
+        err instanceof AdminOrderApiError
+          ? err.message
+          : err instanceof Error
+          ? err.message
+          : "Failed to update payment status. Please try again.";
+      setErrorMessage(`Failed to mark ${order.orderNumber} paid: ${msg}`);
+    } finally {
+      setCollectingOrderId(null);
+    }
+  };
+
+  // Filter orders by search term, order status, and payment status
   const filteredOrders = orders.filter((order) => {
     const term = searchTerm.trim().toLowerCase();
     const matchesSearch =
@@ -145,13 +205,20 @@ function Orders({ onNavigate }: OrdersProps) {
       order.orderNumber.toLowerCase().includes(term) ||
       order.customerName.toLowerCase().includes(term) ||
       order.customerEmail.toLowerCase().includes(term) ||
-      order.customerPhone.toLowerCase().includes(term);
+      order.customerPhone.toLowerCase().includes(term) ||
+      (order.transactionId && order.transactionId.toLowerCase().includes(term)) ||
+      (order.merchantTransactionId &&
+        order.merchantTransactionId.toLowerCase().includes(term));
 
     const matchesStatus =
       filterStatus === "all" ||
       order.orderStatus.toLowerCase() === filterStatus.toLowerCase();
 
-    return matchesSearch && matchesStatus;
+    const matchesPaymentStatus =
+      filterPaymentStatus === "all" ||
+      order.paymentStatus.toLowerCase() === filterPaymentStatus.toLowerCase();
+
+    return matchesSearch && matchesStatus && matchesPaymentStatus;
   });
 
   const getPaymentStatusColor = (status?: string) => {
@@ -171,6 +238,8 @@ function Orders({ onNavigate }: OrdersProps) {
 
   const getOrderStatusBadgeClass = (status: string) => {
     switch (status?.toLowerCase()) {
+      case "confirmed":
+        return "bg-[#E8F5E9] text-[#185E28] border border-[#BBD7B9]";
       case "delivered":
         return "bg-[#E8F5E9] text-[#1A7D4E] border-[#C8E6C9]";
       case "shipped":
@@ -179,6 +248,7 @@ function Orders({ onNavigate }: OrdersProps) {
         return "bg-[#FEF3C7] text-[#D97706] border-[#FDE68A]";
       case "pending":
         return "bg-[#FFF8E1] text-[#F57C00] border-[#FFE082]";
+      case "payment_failed":
       case "cancelled":
         return "bg-[#FFEBEE] text-[#C62828] border-[#FFCDD2]";
       default:
@@ -250,20 +320,52 @@ function Orders({ onNavigate }: OrdersProps) {
     {
       key: "paymentMethod",
       header: "Payment Method",
-      render: (value?: string) => getPaymentMethodBadge(value),
+      render: (value?: string, row?: AdminOrder) => (
+        <div className="space-y-1">
+          {getPaymentMethodBadge(value)}
+          {row?.transactionId && (
+            <span className="block text-[10.5px] font-mono text-[#5A6C60] truncate max-w-[150px]" title={row.transactionId}>
+              Txn: {row.transactionId}
+            </span>
+          )}
+        </div>
+      ),
     },
     {
       key: "paymentStatus",
       header: "Payment Status",
-      render: (value: string) => (
-        <span
-          className={`px-2.5 py-1 rounded-full text-xs font-semibold capitalize inline-block ${getPaymentStatusColor(
-            value
-          )}`}
-        >
-          {value}
-        </span>
-      ),
+      render: (value: string, row: AdminOrder) => {
+        const isEligibleCod =
+          row.paymentMethod !== "online" &&
+          row.paymentStatus === "pending" &&
+          row.orderStatus !== "cancelled";
+        const isCollecting = collectingOrderId === row.id;
+
+        return (
+          <div className="flex flex-col items-start gap-1.5">
+            <span
+              className={`px-2.5 py-1 rounded-full text-xs font-semibold capitalize inline-block ${getPaymentStatusColor(
+                value
+              )}`}
+            >
+              {value}
+            </span>
+            {isEligibleCod && (
+              <button
+                type="button"
+                disabled={isCollecting}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleMarkCodPaid(row);
+                }}
+                className="px-2 py-0.5 rounded-md border border-[#1A7D4E] bg-[#E8F5E9] text-[#1A7D4E] text-[10.5px] font-semibold hover:bg-[#D4EED9] transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {isCollecting ? "Saving..." : "Mark COD Paid"}
+              </button>
+            )}
+          </div>
+        );
+      },
     },
     {
       key: "orderStatus",
@@ -301,10 +403,14 @@ function Orders({ onNavigate }: OrdersProps) {
               }
             >
               <option value="pending">Pending</option>
+              <option value="confirmed">Confirmed</option>
               <option value="processing">Processing</option>
               <option value="shipped">Shipped</option>
               <option value="delivered">Delivered</option>
               <option value="cancelled">Cancelled</option>
+              <option value="payment_failed" disabled>
+                Payment Failed
+              </option>
             </select>
             {isUpdating && (
               <div className="absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none">
@@ -360,7 +466,7 @@ function Orders({ onNavigate }: OrdersProps) {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-4 sm:space-y-6">
       <AdminPageHeader
         title="Orders"
         subtitle="Manage customer orders from the live database"
@@ -491,7 +597,7 @@ function Orders({ onNavigate }: OrdersProps) {
 
       {/* Orders Table Card */}
       {!isLoading && !fetchError && (
-        <div className="bg-white rounded-2xl p-6 shadow-sm border border-[#E8F0E5]">
+        <div className="bg-white rounded-2xl p-4 shadow-sm border sm:p-6 border-[#E8F0E5]">
           <div className="flex flex-col sm:flex-row gap-4 mb-6">
             <div className="flex-1">
               <label className="block text-sm font-semibold text-[#06452E] mb-2">
@@ -499,13 +605,29 @@ function Orders({ onNavigate }: OrdersProps) {
               </label>
               <input
                 type="text"
-                placeholder="Search by order number, customer name, phone, or email..."
+                placeholder="Search by order number, customer, phone, email, or txn ID..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="w-full px-4 py-3 border border-[#D4E0D4] rounded-xl focus:ring-2 focus:ring-[#06452E] focus:border-transparent outline-none transition-all text-sm"
               />
             </div>
-            <div className="sm:w-56">
+            <div className="sm:w-52">
+              <label className="block text-sm font-semibold text-[#06452E] mb-2">
+                Filter by Payment Status
+              </label>
+              <select
+                value={filterPaymentStatus}
+                onChange={(e) => setFilterPaymentStatus(e.target.value)}
+                className="w-full px-4 py-3 border border-[#D4E0D4] rounded-xl focus:ring-2 focus:ring-[#06452E] focus:border-transparent outline-none transition-all bg-white text-sm"
+              >
+                <option value="all">All Payments</option>
+                <option value="pending">Pending</option>
+                <option value="paid">Paid</option>
+                <option value="failed">Failed</option>
+                <option value="refunded">Refunded</option>
+              </select>
+            </div>
+            <div className="sm:w-52">
               <label className="block text-sm font-semibold text-[#06452E] mb-2">
                 Filter by Order Status
               </label>
@@ -516,10 +638,12 @@ function Orders({ onNavigate }: OrdersProps) {
               >
                 <option value="all">All Statuses</option>
                 <option value="pending">Pending</option>
+                <option value="confirmed">Confirmed</option>
                 <option value="processing">Processing</option>
                 <option value="shipped">Shipped</option>
                 <option value="delivered">Delivered</option>
                 <option value="cancelled">Cancelled</option>
+                <option value="payment_failed">Payment Failed</option>
               </select>
             </div>
           </div>
@@ -578,6 +702,7 @@ function Orders({ onNavigate }: OrdersProps) {
                 onClick={() => {
                   setSearchTerm("");
                   setFilterStatus("all");
+                  setFilterPaymentStatus("all");
                 }}
                 className="text-xs font-semibold text-[#06452E] bg-[#E8F5E9] hover:bg-[#D4E7D0] px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
               >
@@ -676,10 +801,14 @@ function Orders({ onNavigate }: OrdersProps) {
                     className="w-full sm:w-auto px-3 py-1.5 border border-[#D4E0D4] rounded-lg text-xs font-semibold focus:ring-2 focus:ring-[#06452E] outline-none bg-white cursor-pointer"
                   >
                     <option value="pending">Pending</option>
+                    <option value="confirmed">Confirmed</option>
                     <option value="processing">Processing</option>
                     <option value="shipped">Shipped</option>
                     <option value="delivered">Delivered</option>
                     <option value="cancelled">Cancelled</option>
+                    <option value="payment_failed" disabled>
+                      Payment Failed
+                    </option>
                   </select>
                 </div>
               </div>
@@ -754,37 +883,71 @@ function Orders({ onNavigate }: OrdersProps) {
                     <span>Delivery Address</span>
                   </h4>
                   <div className="text-xs text-[#5A6C60] space-y-0.5">
-                    {selectedOrder.deliveryAddress ? (
+                    {selectedOrder.deliveryAddress &&
+                    (selectedOrder.deliveryAddress.flatBuilding ||
+                      selectedOrder.deliveryAddress.streetColony ||
+                      selectedOrder.deliveryAddress.addressLine1 ||
+                      selectedOrder.deliveryAddress.pincode) ? (
                       <>
                         <div className="flex items-center gap-1.5 font-medium text-[#1E293B]">
-                          <span>{selectedOrder.deliveryAddress.name}</span>
-                          {selectedOrder.deliveryAddress.addressType && (
+                          <span>
+                            {selectedOrder.deliveryAddress.name ||
+                              selectedOrder.customerName}
+                          </span>
+                          {(selectedOrder.deliveryAddress.tag ||
+                            selectedOrder.deliveryAddress.addressType) && (
                             <span className="px-1.5 py-0.2 rounded text-[9px] font-bold uppercase bg-gray-200 text-gray-700">
-                              {selectedOrder.deliveryAddress.addressType}
+                              {selectedOrder.deliveryAddress.tag ||
+                                selectedOrder.deliveryAddress.addressType}
                             </span>
                           )}
                         </div>
-                        <p className="text-[#5A6C60]">
-                          {selectedOrder.deliveryAddress.addressLine1}
-                          {selectedOrder.deliveryAddress.addressLine2
-                            ? `, ${selectedOrder.deliveryAddress.addressLine2}`
-                            : ""}
-                        </p>
+                        {(selectedOrder.deliveryAddress.flatBuilding ||
+                          selectedOrder.deliveryAddress.addressLine1) && (
+                          <p className="text-[#5A6C60]">
+                            {selectedOrder.deliveryAddress.flatBuilding ||
+                              selectedOrder.deliveryAddress.addressLine1}
+                          </p>
+                        )}
+                        {(selectedOrder.deliveryAddress.streetColony ||
+                          selectedOrder.deliveryAddress.addressLine2) && (
+                          <p className="text-[#5A6C60]">
+                            {selectedOrder.deliveryAddress.streetColony ||
+                              selectedOrder.deliveryAddress.addressLine2}
+                          </p>
+                        )}
                         {selectedOrder.deliveryAddress.landmark && (
                           <p className="text-[#7A8C80] text-[11px]">
                             Landmark: {selectedOrder.deliveryAddress.landmark}
                           </p>
                         )}
-                        <p className="text-[#1E293B]">
-                          {selectedOrder.deliveryAddress.city},{" "}
-                          {selectedOrder.deliveryAddress.state} -{" "}
-                          <span className="font-semibold">
-                            {selectedOrder.deliveryAddress.pincode}
-                          </span>
-                        </p>
-                        <p className="text-[#7A8C80] text-[11px]">
-                          Phone: {selectedOrder.deliveryAddress.phone}
-                        </p>
+                        {(selectedOrder.deliveryAddress.city ||
+                          selectedOrder.deliveryAddress.state) && (
+                          <p className="text-[#1E293B]">
+                            {[
+                              selectedOrder.deliveryAddress.city,
+                              selectedOrder.deliveryAddress.state,
+                            ]
+                              .filter(Boolean)
+                              .join(", ")}
+                          </p>
+                        )}
+                        {selectedOrder.deliveryAddress.pincode && (
+                          <p className="text-[#1E293B]">
+                            Pincode:{" "}
+                            <span className="font-semibold">
+                              {selectedOrder.deliveryAddress.pincode}
+                            </span>
+                          </p>
+                        )}
+                        {(selectedOrder.deliveryAddress.phone ||
+                          selectedOrder.customerPhone) && (
+                          <p className="text-[#7A8C80] text-[11px]">
+                            Phone:{" "}
+                            {selectedOrder.deliveryAddress.phone ||
+                              selectedOrder.customerPhone}
+                          </p>
+                        )}
                       </>
                     ) : (
                       <p className="text-[#1E293B]">
@@ -810,15 +973,7 @@ function Orders({ onNavigate }: OrdersProps) {
                         className="p-2.5 sm:p-3 flex items-center justify-between gap-3 hover:bg-[#FAFBF9] transition-colors"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <img
-                            src={resolveProductImage(item.image)}
-                            alt={item.productName}
-                            className="w-10 h-10 object-cover rounded-lg border border-[#E8F0E5] shrink-0 bg-white"
-                            onError={(e) => {
-                              (e.currentTarget as HTMLImageElement).src =
-                                "/placeholder-plant.png";
-                            }}
-                          />
+                          <ProductImage src={item.image} alt={item.productName} className="w-10 h-10 object-cover rounded-lg border border-[#E8F0E5] shrink-0 bg-white" />
                           <div className="min-w-0">
                             <h5 className="font-semibold text-xs text-[#06452E] truncate">
                               {item.productName}
@@ -902,6 +1057,52 @@ function Orders({ onNavigate }: OrdersProps) {
                         {selectedOrder.paymentStatus}
                       </span>
                     </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[#5A6C60]">Gateway Txn ID:</span>
+                      <span className="font-mono text-[11px] font-medium text-[#1E293B] truncate">
+                        {selectedOrder.transactionId || "—"}
+                      </span>
+                    </div>
+                    {selectedOrder.merchantTransactionId && (
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[#5A6C60]">Merchant Order ID:</span>
+                        <span className="font-mono text-[11px] font-medium text-[#1E293B] truncate">
+                          {selectedOrder.merchantTransactionId}
+                        </span>
+                      </div>
+                    )}
+                    {selectedOrder.paymentCollectedAt && (
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[#5A6C60]">Collected At:</span>
+                        <span className="text-[11px] font-medium text-[#1E293B]">
+                          {new Date(
+                            selectedOrder.paymentCollectedAt
+                          ).toLocaleString("en-IN", {
+                            day: "2-digit",
+                            month: "short",
+                            year: "numeric",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </span>
+                      </div>
+                    )}
+                    {selectedOrder.paymentMethod !== "online" &&
+                      selectedOrder.paymentStatus === "pending" &&
+                      selectedOrder.orderStatus !== "cancelled" && (
+                        <div className="pt-2 border-t border-[#E8F0E5]">
+                          <button
+                            type="button"
+                            disabled={collectingOrderId === selectedOrder.id}
+                            onClick={() => handleMarkCodPaid(selectedOrder)}
+                            className="w-full py-1.5 px-3 rounded-lg bg-[#06452E] text-white text-xs font-semibold hover:bg-[#043322] transition-colors cursor-pointer disabled:opacity-60"
+                          >
+                            {collectingOrderId === selectedOrder.id
+                              ? "Updating Payment..."
+                              : "Mark COD Payment as Collected"}
+                          </button>
+                        </div>
+                      )}
                   </div>
                 </div>
 

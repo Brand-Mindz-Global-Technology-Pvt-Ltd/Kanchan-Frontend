@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useCallback } from "react";
+import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import HeroBanner from "../components/ui/HeroBanner";
 import ProductCard, { type Product } from "../components/home/ProductCard";
 import WhyChooseKanchan from "../components/home/ChooseKanchan";
@@ -12,12 +12,6 @@ import {
   resolveProductImage,
   type BackendProduct,
 } from "../services/productApi";
-
-// Verified product images from assets
-import img1 from "../assets/products/img-1.png"; // Monstera Deliciosa
-import img2 from "../assets/products/img-2.png"; // Snake Plant Zeylanica
-import img3 from "../assets/products/img-3.png"; // Peace Lily Sensation
-import img4 from "../assets/products/img-4.png"; // Areca Palm
 
 interface PlantCatalogItem extends Product {
   categories: string[];
@@ -76,142 +70,22 @@ function mapBackendProductToCatalogItem(p: BackendProduct): PlantCatalogItem {
     id: p.id,
     name: p.name,
     subtitle: p.subtitle || "",
-    badge: p.badge,
+    badge: p.badge || "",
     badgeBg: p.badgeBg,
     originalPrice: p.originalPrice || `₹${numPrice}`,
     price: p.price || `₹${numPrice}`,
     priceNumeric: numPrice,
-    rating: typeof p.rating === "number" && !isNaN(p.rating) ? p.rating : 4.8,
+    rating:
+      typeof p.rating === "number" && Number.isFinite(p.rating)
+        ? p.rating
+        : 0,
     image: resolveProductImage(p.image),
-    category: rawCat || "tropical",
+    stock: typeof p.stock === "number" ? p.stock : undefined,
+    category: (p.category || "").trim(),
     categories: Array.from(catSet),
     light,
   };
 }
-
-// Verified product items expanded across categories without inventing any unverified names or prices
-const verifiedCatalog: PlantCatalogItem[] = [
-  {
-    id: "monstera-1",
-    name: "Monstera Deliciosa",
-    subtitle: "A tropical beauty",
-    badge: "Best Seller",
-    badgeBg: "#06452E",
-    originalPrice: "₹999",
-    price: "₹899",
-    priceNumeric: 899,
-    rating: 4.8,
-    image: img1,
-    category: "tropical",
-    categories: ["all", "indoor", "tropical", "low-maintenance"],
-    light: "indirect",
-  },
-  {
-    id: "snake-plant-1",
-    name: "Snake Plant Zeylanica",
-    subtitle: "Low maintenance",
-    badge: "Low Light",
-    badgeBg: "#06452E",
-    originalPrice: "₹699",
-    price: "₹549",
-    priceNumeric: 549,
-    rating: 4.9,
-    image: img2,
-    category: "low-light",
-    categories: ["all", "indoor", "low-maintenance", "succulents"],
-    light: "low",
-  },
-  {
-    id: "peace-lily-1",
-    name: "Peace Lily Sensation",
-    subtitle: "Purifies indoor air",
-    badge: "Flowering",
-    badgeBg: "#5D2811",
-    originalPrice: "₹899",
-    price: "₹699",
-    priceNumeric: 699,
-    rating: 4.7,
-    image: img3,
-    category: "flowering",
-    categories: ["all", "indoor", "flowering"],
-    light: "indirect",
-  },
-  {
-    id: "areca-palm-1",
-    name: "Areca Palm",
-    subtitle: "Elegant & fresh",
-    badge: "Indoor Plants",
-    badgeBg: "#06452E",
-    originalPrice: "₹1,499",
-    price: "₹1,199",
-    priceNumeric: 1199,
-    rating: 4.7,
-    image: img4,
-    category: "air-purifying",
-    categories: ["all", "indoor", "outdoor", "air-purifying"],
-    light: "bright",
-  },
-  {
-    id: "monstera-2",
-    name: "Monstera Deliciosa",
-    subtitle: "A tropical beauty",
-    badge: "Best Seller",
-    badgeBg: "#06452E",
-    originalPrice: "₹999",
-    price: "₹899",
-    priceNumeric: 899,
-    rating: 4.8,
-    image: img1,
-    category: "tropical",
-    categories: ["all", "indoor", "tropical", "low-maintenance"],
-    light: "indirect",
-  },
-  {
-    id: "snake-plant-2",
-    name: "Snake Plant Zeylanica",
-    subtitle: "Low maintenance",
-    badge: "Low Light",
-    badgeBg: "#06452E",
-    originalPrice: "₹699",
-    price: "₹549",
-    priceNumeric: 549,
-    rating: 4.9,
-    image: img2,
-    category: "air-purifying",
-    categories: ["all", "indoor", "low-maintenance", "succulents"],
-    light: "low",
-  },
-  {
-    id: "peace-lily-2",
-    name: "Peace Lily Sensation",
-    subtitle: "Purifies indoor air",
-    badge: "Flowering",
-    badgeBg: "#5D2811",
-    originalPrice: "₹899",
-    price: "₹699",
-    priceNumeric: 699,
-    rating: 4.7,
-    image: img3,
-    category: "flowering",
-    categories: ["all", "indoor", "flowering"],
-    light: "indirect",
-  },
-  {
-    id: "areca-palm-2",
-    name: "Areca Palm",
-    subtitle: "Elegant & fresh",
-    badge: "Indoor Plants",
-    badgeBg: "#06452E",
-    originalPrice: "₹1,499",
-    price: "₹1,199",
-    priceNumeric: 1199,
-    rating: 4.7,
-    image: img4,
-    category: "tropical",
-    categories: ["all", "indoor", "outdoor", "air-purifying"],
-    light: "bright",
-  },
-];
 
 const categoryFilters = [
   { id: "all", label: "All Plants" },
@@ -293,12 +167,15 @@ function getInitialCategoryFromUrl(): string {
 }
 
 export default function Plants() {
-  const [catalog, setCatalog] = useState<PlantCatalogItem[]>(verifiedCatalog);
+  const [catalog, setCatalog] = useState<PlantCatalogItem[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<string>(() =>
     getInitialCategoryFromUrl()
   );
   const [maxPrice, setMaxPrice] = useState<number>(2500);
   const [isFilterOpen, setIsFilterOpen] = useState<boolean>(true);
+  const isMountedRef = useRef<boolean>(true);
 
   const updateSelectedCategory = useCallback((nextCategoryId: string) => {
     setSelectedCategory(nextCategoryId);
@@ -323,27 +200,43 @@ export default function Plants() {
     return () => window.removeEventListener("popstate", syncFromUrl);
   }, []);
 
-  // Fetch live products from backend database API to display all active plants without artificial limits
-  useEffect(() => {
-    let isMounted = true;
-    getProductsApi()
-      .then((data) => {
-        if (!isMounted) return;
-        if (Array.isArray(data) && data.length > 0) {
-          const mapped = data.map(mapBackendProductToCatalogItem);
-          setCatalog(mapped);
-        }
-      })
-      .catch((err) => {
-        console.error("Failed to load live products in Plants listing, using verified fallback:", err);
-      });
-
-    return () => {
-      isMounted = false;
-    };
+  // Fetch live products exclusively from backend database API
+  const loadProducts = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const data = await getProductsApi();
+      if (!isMountedRef.current) return;
+      if (!Array.isArray(data)) {
+        throw new Error("Invalid products response from server");
+      }
+      setCatalog(data.map(mapBackendProductToCatalogItem));
+    } catch (err: unknown) {
+      if (!isMountedRef.current) return;
+      const message =
+        err instanceof Error
+          ? err.message
+          : "Failed to load products from server";
+      setCatalog([]);
+      setError(message);
+    } finally {
+      if (isMountedRef.current) {
+        setIsLoading(false);
+      }
+    }
   }, []);
 
-  useScrollReveal([selectedCategory, maxPrice, catalog]);
+  useEffect(() => {
+    isMountedRef.current = true;
+    loadProducts();
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, [loadProducts]);
+
+  useScrollReveal(
+    `${selectedCategory}|${maxPrice}|${catalog.length}|${isLoading}|${error || ""}`
+  );
 
   const filteredProducts = useMemo(() => {
     return catalog.filter((item) => {
@@ -487,7 +380,11 @@ export default function Plants() {
     >
       <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
         <span className="text-[13px] font-semibold text-[#18382B]">
-          Showing {filteredProducts.length} of {catalog.length} plants
+          {isLoading
+            ? "Loading plants..."
+            : error
+            ? "Unable to load plants"
+            : `Showing ${filteredProducts.length} of ${catalog.length} plants`}
         </span>
 
         {/* Active Filter Chips with Individual ✕ Removal */}
@@ -770,11 +667,19 @@ export default function Plants() {
               Explore All Plants
             </h2>
             <p className="mx-auto mt-2 text-[13px] text-[#5E7163] sm:text-[14px]">
-              Showing{" "}
-              <span className="font-semibold text-[#18382B]">
-                {filteredProducts.length}
-              </span>{" "}
-              botanical companion{filteredProducts.length === 1 ? "" : "s"}
+              {isLoading ? (
+                "Fetching our fresh greenhouse selection..."
+              ) : error ? (
+                "Could not connect to our plant catalog right now."
+              ) : (
+                <>
+                  Showing{" "}
+                  <span className="font-semibold text-[#18382B]">
+                    {filteredProducts.length}
+                  </span>{" "}
+                  botanical companion{filteredProducts.length === 1 ? "" : "s"}
+                </>
+              )}
             </p>
           </div>
 
@@ -841,8 +746,92 @@ export default function Plants() {
               {/* When sidebar is open: Summary bar is aligned above the product grid on the right */}
               {isFilterOpen && renderSummaryBar("mb-6 w-full")}
 
-              {/* Product Grid */}
-              {filteredProducts.length === 0 ? (
+              {/* Product Grid / States */}
+              {isLoading ? (
+                <div
+                  role="status"
+                  aria-label="Loading products"
+                  className="plants-product-grid w-full"
+                >
+                  {[...Array(6)].map((_, idx) => (
+                    <div
+                      key={idx}
+                      className="flex flex-col rounded-[18px] border border-[#E2E8D8] bg-white p-3 shadow-[0_4px_16px_rgba(20,56,38,0.05)] animate-pulse"
+                    >
+                      <div className="aspect-[4/3.3] w-full rounded-[12px] bg-[#E3E8DE]" />
+                      <div className="mt-3 flex items-center justify-between">
+                        <div className="h-3 w-16 rounded bg-[#E3E8DE]" />
+                        <div className="h-3 w-12 rounded bg-[#E3E8DE]" />
+                      </div>
+                      <div className="mt-2.5 h-4 w-3/4 rounded bg-[#D6DED0]" />
+                      <div className="mt-1.5 h-3 w-1/2 rounded bg-[#E3E8DE]" />
+                      <div className="mt-4 flex items-center justify-between pt-2">
+                        <div className="h-5 w-16 rounded bg-[#D6DED0]" />
+                        <div className="h-8 w-16 rounded-lg bg-[#D6DED0]" />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : error ? (
+                <div
+                  role="alert"
+                  className="mx-auto flex min-h-[300px] max-w-lg flex-col items-center justify-center rounded-[20px] border border-[#F3C7C7] bg-[#FFF8F8] p-8 text-center shadow-sm"
+                >
+                  <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#FDE8E8] text-[#C62828]">
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="h-6 w-6"
+                    >
+                      <circle cx="12" cy="12" r="10" />
+                      <line x1="12" y1="8" x2="12" y2="12" />
+                      <line x1="12" y1="16" x2="12.01" y2="16" />
+                    </svg>
+                  </div>
+                  <h3 className="mt-3 font-serif-heading text-[20px] font-bold text-[#203D2E]">
+                    Unable to Load Products
+                  </h3>
+                  <p className="mt-1.5 text-[13px] leading-relaxed text-[#6B7280]">
+                    {error}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={loadProducts}
+                    className="btn-premium mt-5 inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#06452E] px-5 py-2.5 text-[13px] font-semibold text-white shadow-sm transition hover:bg-[#043322]"
+                  >
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="h-4 w-4"
+                    >
+                      <path d="M3 12a9 9 0 0 1 15-6.7L21 8" />
+                      <path d="M21 3v5h-5" />
+                      <path d="M21 12a9 9 0 0 1-15 6.7L3 16" />
+                      <path d="M3 21v-5h5" />
+                    </svg>
+                    Try Again
+                  </button>
+                </div>
+              ) : catalog.length === 0 ? (
+                <div className="flex min-h-[300px] flex-col items-center justify-center rounded-[20px] border border-dashed border-[#CCD8C4] bg-white p-8 text-center">
+                  <p className="font-serif-heading text-[18px] font-bold text-[#18382B]">
+                    No products available
+                  </p>
+                  <p className="mt-1 text-[13px] text-[#637567]">
+                    Check back soon for fresh additions to our nursery collection.
+                  </p>
+                </div>
+              ) : filteredProducts.length === 0 ? (
                 <div data-scroll-reveal="fade-up" className="flex min-h-[300px] flex-col items-center justify-center rounded-[20px] border border-dashed border-[#CCD8C4] bg-white p-8 text-center">
                   <p className="text-[16px] font-bold text-[#18382B]">
                     No plants found matching these filters

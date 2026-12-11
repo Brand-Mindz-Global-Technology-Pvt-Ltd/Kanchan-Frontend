@@ -1,3 +1,4 @@
+import ProductImage from "../product/ProductImage";
 export interface CartProductItem {
   id: string;
   name: string;
@@ -62,7 +63,7 @@ export default function CartItemCard({
             className="relative aspect-square overflow-hidden rounded-[16px] border border-[#E6EADF] bg-[#F7F7F2] shadow-2xs self-start"
             style={{ width: "100%", maxWidth: "128px", height: "auto" }}
           >
-            <img
+            <ProductImage
               src={item.image}
               alt={item.name}
               className="h-full w-full object-cover object-center"
@@ -177,7 +178,7 @@ export default function CartItemCard({
       <div className="hidden sm:flex sm:items-start sm:gap-5 w-full">
         {/* Product Image */}
         <div className="relative h-28 w-28 shrink-0 overflow-hidden rounded-[16px] border border-[#E6EADF] bg-[#F7F7F2] self-start shadow-2xs">
-          <img
+          <ProductImage
             src={item.image}
             alt={item.name}
             className="h-full w-full object-cover object-center transition-transform duration-500 hover:scale-105"

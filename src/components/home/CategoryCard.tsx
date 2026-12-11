@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 type CategoryCardProps = {
   image: string;
@@ -25,6 +25,12 @@ function CategoryCard({
   categoryLabel,
   readArticleHref,
 }: CategoryCardProps) {
+  const [hasImageError, setHasImageError] = useState(false);
+
+  useEffect(() => {
+    setHasImageError(false);
+  }, [image]);
+
   if (articleDescription && categoryLabel && readArticleHref) {
     return (
       <article data-reveal-card className="group flex min-h-[349px] min-w-0 flex-col overflow-hidden rounded-[14px] border border-[#E6E9E0] bg-white shadow-[0_6px_18px_rgba(26,67,36,0.08)] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_10px_24px_rgba(26,67,36,0.12)] sm:h-[349px]">
@@ -59,12 +65,34 @@ function CategoryCard({
     <article data-reveal-card className="group flex h-full min-w-0 flex-col overflow-hidden rounded-[20px] border border-[#19492A1A] bg-white shadow-[0px_10px_30px_0px_#1A432412] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0px_14px_36px_0px_#1A43241A]">
       {/* Category Image */}
       <div className="relative aspect-[4/3] sm:aspect-[16/10] w-full shrink-0 overflow-hidden bg-[#F3F1EB]">
-        <img
-          src={image}
-          alt={title}
-          className="h-full w-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
-          loading="lazy"
-        />
+        {image && image.trim() && !hasImageError ? (
+          <img
+            src={image}
+            alt={title}
+            className="h-full w-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
+            loading="lazy"
+            onError={() => setHasImageError(true)}
+          />
+        ) : (
+          <div
+            className="flex h-full w-full items-center justify-center bg-[#F3F1EB] text-[#7D9282]"
+            aria-hidden="true"
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="h-10 w-10"
+            >
+              <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
+              <path d="M2 21c0-3 1.85-5.36 5.08-6" />
+            </svg>
+          </div>
+        )}
       </div>
 
       {/* Category Details */}

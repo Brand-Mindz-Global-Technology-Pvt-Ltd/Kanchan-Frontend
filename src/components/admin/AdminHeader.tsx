@@ -1,60 +1,27 @@
+import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
 import type { AdminUser } from "../../types/admin";
-
+export interface GlobalSearchResult { id: string; title: string; subtitle: string; path: string; }
+export interface GlobalSearchGroup { label: string; results: GlobalSearchResult[]; }
 interface AdminHeaderProps {
-  title: string;
-  onLogout?: () => void;
-  adminUser?: AdminUser | null;
+ title:string; onLogout?:()=>void; adminUser?:AdminUser|null; onMenuOpen?:()=>void;
+ menuButtonRef?:RefObject<HTMLButtonElement|null>; showMenu?:boolean;
+ searchValue:string; searchGroups:GlobalSearchGroup[]; searchLoading:boolean; searchHasSearched:boolean;
+ searchError:string|null; searchOpen:boolean; activeSearchIndex:number;
+ onSearchChange:(value:string)=>void; onSearchFocus:()=>void; onSearchDismiss:()=>void; onSearchClear:()=>void;
+ onSearchKeyDown:(event:ReactKeyboardEvent<HTMLInputElement>)=>void;
+ onSearchResultSelect:(result:GlobalSearchResult)=>void;
 }
-
-function AdminHeader({ title, onLogout, adminUser }: AdminHeaderProps) {
-  const adminName = adminUser?.name || "Admin";
-  const adminEmail = adminUser?.email || "admin@kanchan.com";
-  const initial = adminName.charAt(0).toUpperCase() || "A";
-
-  return (
-    <header className="bg-white border-b border-[#E8F0E5] px-6 py-4 shadow-sm">
-      <div className="flex items-center justify-between gap-6">
-        <div className="flex-1">
-          <h1 className="text-2xl font-bold text-[#06452E]">{title}</h1>
-          <p className="text-sm text-[#7A8C80] mt-0.5">Welcome back, {adminName}</p>
-        </div>
-        <div className="flex items-center gap-4">
-          <div className="relative">
-            <input
-              type="text"
-              placeholder="Search..."
-              className="w-64 px-4 py-2 pl-10 border border-[#D4E0D4] rounded-lg focus:ring-2 focus:ring-[#06452E] focus:border-transparent outline-none transition-all text-sm"
-            />
-            <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#7A8C80]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-            </svg>
-          </div>
-          <div className="flex items-center gap-3 pl-4 border-l border-[#E8F0E5]">
-            <div className="w-9 h-9 bg-[#06452E] rounded-full flex items-center justify-center text-white font-semibold text-sm">
-              {initial}
-            </div>
-            <div className="hidden sm:block">
-              <p className="text-sm font-semibold text-[#06452E]">{adminName}</p>
-              <p className="text-xs text-[#7A8C80]">{adminEmail}</p>
-            </div>
-          </div>
-          {onLogout && (
-            <button
-              type="button"
-              onClick={onLogout}
-              className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-red-600 hover:text-red-700 hover:bg-red-50 border border-red-200 rounded-lg transition-colors cursor-pointer"
-              title="Logout from admin session"
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-              </svg>
-              <span>Logout</span>
-            </button>
-          )}
-        </div>
-      </div>
-    </header>
-  );
+function AdminHeader(p:AdminHeaderProps) {
+ const {title,onLogout,adminUser,onMenuOpen,menuButtonRef,showMenu=false,searchValue,searchGroups,searchLoading,searchHasSearched,searchError,searchOpen,activeSearchIndex,onSearchChange,onSearchFocus,onSearchDismiss,onSearchClear,onSearchKeyDown,onSearchResultSelect}=p;
+ const adminName=adminUser?.name||"Admin"; const adminEmail=adminUser?.email||"admin@kanchan.com"; const initial=adminName.charAt(0).toUpperCase()||"A";
+ const searchContainerRef=useRef<HTMLDivElement>(null); const searchPanelId="admin-global-search-results";
+ useEffect(()=>{const outside=(event:PointerEvent)=>{if(searchContainerRef.current&&!searchContainerRef.current.contains(event.target as Node))onSearchDismiss();};document.addEventListener("pointerdown",outside);return()=>document.removeEventListener("pointerdown",outside);},[onSearchDismiss]);
+ const showSearchPanel=searchOpen&&searchValue.trim().length>=2&&(searchLoading||searchHasSearched||Boolean(searchError)); let resultIndex=0;
+ return <header className="relative z-20 border-b border-[#E8F0E5] bg-white px-4 py-3 shadow-sm sm:px-6 sm:py-4"><div className="flex flex-wrap items-center gap-3 sm:flex-nowrap sm:gap-6">
+ <div className="flex min-w-0 flex-1 items-center gap-3">{showMenu&&onMenuOpen&&<button ref={menuButtonRef} type="button" onClick={onMenuOpen} aria-label="Open admin navigation" aria-haspopup="dialog" className="shrink-0 rounded-lg p-2 text-[#06452E] transition-colors hover:bg-[#F8F9F7]"><svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg></button>}<div className="min-w-0"><h1 className="truncate text-xl font-bold text-[#06452E] sm:text-2xl">{title}</h1><p className="mt-0.5 truncate text-xs text-[#7A8C80] sm:text-sm">Welcome back, {adminName}</p></div></div>
+ <div ref={searchContainerRef} className="order-3 w-full sm:order-none sm:w-auto sm:flex-1 sm:max-w-xs lg:flex-none lg:w-64 lg:max-w-none"><div className="relative"><input type="search" placeholder="Search products, orders, customers..." aria-label="Search admin panel" aria-expanded={showSearchPanel} aria-controls={showSearchPanel?searchPanelId:undefined} value={searchValue} onChange={e=>onSearchChange(e.target.value)} onFocus={onSearchFocus} onKeyDown={onSearchKeyDown} className="w-full rounded-lg border border-[#D4E0D4] px-4 py-2 pl-10 pr-9 text-sm outline-none transition-all focus:border-transparent focus:ring-2 focus:ring-[#06452E]"/><svg className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7A8C80]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0a7 7 0 0114 0z"/></svg>{searchValue&&<button type="button" aria-label="Clear admin search" onClick={onSearchClear} className="absolute right-2 top-1/2 -translate-y-1/2 rounded px-1.5 py-1 text-xs font-bold text-[#7A8C80] hover:bg-[#F5F4F2] hover:text-[#06452E]">x</button>}
+ {showSearchPanel&&<div id={searchPanelId} role="listbox" aria-label="Admin search results" className="absolute left-0 right-0 z-50 mt-2 overflow-y-auto rounded-xl border border-[#D4E0D4] bg-white p-2 shadow-2xl" style={{ top: "100%", maxHeight: "70vh" }}>{searchLoading&&<p className="px-3 py-3 text-sm text-[#7A8C80]">Searching...</p>}{!searchLoading&&searchError&&<p className="px-3 py-3 text-sm text-amber-700">{searchError}</p>}{!searchLoading&&searchGroups.length===0&&<p className="px-3 py-3 text-sm text-[#7A8C80]">No matching records found.</p>}{!searchLoading&&searchGroups.map(group=><div key={group.label} className="py-1"><p className="px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide text-[#7A8C80]">{group.label}</p>{group.results.map(result=>{const currentIndex=resultIndex++;return <button key={result.id} type="button" role="option" aria-selected={currentIndex===activeSearchIndex} onMouseDown={e=>e.preventDefault()} onClick={()=>onSearchResultSelect(result)} className={"flex w-full items-start gap-3 rounded-lg px-3 py-2 text-left transition-colors "+(currentIndex===activeSearchIndex?"bg-[#E8F0E5]":"hover:bg-[#F8F9F7]")}><span className="min-w-0"><span className="block truncate text-sm font-semibold text-[#06452E]">{result.title}</span><span className="block truncate text-xs text-[#7A8C80]">{result.subtitle}</span></span></button>;})}</div>)}</div>}</div></div>
+ <div className="flex shrink-0 items-center gap-2 sm:gap-3 sm:border-l sm:border-[#E8F0E5] sm:pl-4 lg:gap-4"><div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#06452E] text-sm font-semibold text-white">{initial}</div><div className="hidden min-w-0 sm:block"><p className="truncate text-sm font-semibold text-[#06452E]">{adminName}</p><p className="max-w-[160px] truncate text-xs text-[#7A8C80]">{adminEmail}</p></div></div>
+ {onLogout&&<button type="button" onClick={onLogout} className="flex shrink-0 items-center gap-1.5 rounded-lg border border-red-200 px-2.5 py-2 text-xs font-semibold text-red-600 transition-colors hover:bg-red-50 hover:text-red-700 sm:px-3" title="Logout from admin session"><svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg><span className="hidden sm:inline">Logout</span></button>}</div></header>;
 }
-
 export default AdminHeader;

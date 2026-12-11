@@ -1,34 +1,26 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import AdminSidebar from "./AdminSidebar";
-import AdminHeader from "./AdminHeader";
-import type { AdminUser } from "../../types/admin";
-
-interface AdminLayoutProps {
-  children: ReactNode;
-  currentPath: string;
-  onNavigate: (path: string) => void;
-  title: string;
-  onLogout?: () => void;
-  adminUser?: AdminUser | null;
+import AdminHeader,{type GlobalSearchGroup,type GlobalSearchResult} from "./AdminHeader";
+import type {AdminUser} from "../../types/admin";
+import {getProductsApi,type BackendProduct} from "../../services/productApi";
+import {getCategoriesApi,type Category} from "../../services/categoryApi";
+import {getAdminOrdersApi,type AdminOrder} from "../../services/adminOrderApi";
+import {getAdminCustomersApi} from "../../services/adminCustomerApi";
+import {getAdminEnquiriesApi} from "../../services/enquiryApi";
+interface AdminLayoutProps{children:ReactNode;currentPath:string;onNavigate:(path:string)=>void;title:string;onLogout?:()=>void;adminUser?:AdminUser|null}
+interface SearchCache{products:BackendProduct[]|null;categories:Category[]|null;orders:AdminOrder[]|null}
+const normalize=(value:unknown)=>String(value??"").trim().toLowerCase();
+function AdminLayout({children,currentPath,onNavigate,title,onLogout,adminUser}:AdminLayoutProps){
+ const [isDrawerOpen,setIsDrawerOpen]=useState(false);const [isMobileViewport,setIsMobileViewport]=useState(()=>window.innerWidth<1024);
+ const [searchValue,setSearchValue]=useState("");const [searchGroups,setSearchGroups]=useState<GlobalSearchGroup[]>([]);const [searchLoading,setSearchLoading]=useState(false);const [searchHasSearched,setSearchHasSearched]=useState(false);const [searchError,setSearchError]=useState<string|null>(null);const [searchOpen,setSearchOpen]=useState(false);const [activeSearchIndex,setActiveSearchIndex]=useState(-1);
+ const menuButtonRef=useRef<HTMLButtonElement>(null);const previousScrollY=useRef(0);const previousOverflow=useRef("");const searchRequestId=useRef(0);const searchCache=useRef<SearchCache>({products:null,categories:null,orders:null});
+ const closeDrawer=()=>setIsDrawerOpen(false);
+ useEffect(()=>{const mq=window.matchMedia("(min-width: 1024px)");const change=(event:MediaQueryListEvent)=>{const mobile=!event.matches;setIsMobileViewport(mobile);if(!mobile)closeDrawer();};setIsMobileViewport(!mq.matches);mq.addEventListener("change",change);return()=>mq.removeEventListener("change",change);},[]);
+ useEffect(()=>{if(!isDrawerOpen||!isMobileViewport)return;previousScrollY.current=window.scrollY;previousOverflow.current=document.body.style.overflow;document.body.style.overflow="hidden";const esc=(event:KeyboardEvent)=>{if(event.key==="Escape")closeDrawer();};window.addEventListener("keydown",esc);return()=>{window.removeEventListener("keydown",esc);document.body.style.overflow=previousOverflow.current;window.scrollTo({top:previousScrollY.current,behavior:"auto"});menuButtonRef.current?.focus();};},[isDrawerOpen,isMobileViewport]);
+ useEffect(()=>{const term=searchValue.trim();if(term.length<2){searchRequestId.current+=1;setSearchGroups([]);setSearchLoading(false);setSearchHasSearched(false);setSearchError(null);setActiveSearchIndex(-1);return;}const timer=window.setTimeout(async()=>{const requestId=++searchRequestId.current;setSearchLoading(true);setSearchHasSearched(false);setSearchError(null);setActiveSearchIndex(-1);const cached=searchCache.current;const results=await Promise.allSettled([cached.products?Promise.resolve(cached.products):getProductsApi(),cached.categories?Promise.resolve(cached.categories):getCategoriesApi(),cached.orders?Promise.resolve(cached.orders):getAdminOrdersApi(),getAdminCustomersApi(term),getAdminEnquiriesApi(undefined,term)]);if(requestId!==searchRequestId.current)return;const [pr,cr,or,cur,er]=results;const failures=results.filter(result=>result.status==="rejected").length;const products=pr.status==="fulfilled"?pr.value:[];const categories=cr.status==="fulfilled"?cr.value:[];const orders=or.status==="fulfilled"?or.value:[];const customers=cur.status==="fulfilled"?cur.value:[];const enquiries=er.status==="fulfilled"?er.value:[];if(pr.status==="fulfilled"&&!cached.products)cached.products=products;if(cr.status==="fulfilled"&&!cached.categories)cached.categories=categories;if(or.status==="fulfilled"&&!cached.orders)cached.orders=orders;
+ const pm=products.filter(product=>[product.name,product.subtitle].some(value=>normalize(value).includes(normalize(term)))).slice(0,5).map(product=>({id:product.id,title:product.name,subtitle:product.subtitle||"Product",path:"/admin/products"}));const cm=categories.filter(category=>[category.name,category.description].some(value=>normalize(value).includes(normalize(term)))).slice(0,5).map(category=>({id:category.id,title:category.name,subtitle:category.description||"Category",path:"/admin/categories"}));const om=orders.filter(order=>[order.orderNumber,order.customerName,order.customerEmail,order.customerPhone,order.transactionId,order.merchantTransactionId].some(value=>normalize(value).includes(normalize(term)))).slice(0,5).map(order=>({id:order.id,title:order.orderNumber,subtitle:order.customerName||order.customerEmail||"Order",path:"/admin/orders"}));const cum=customers.slice(0,5).map(customer=>({id:customer.id,title:customer.fullName,subtitle:customer.email||customer.mobileNumber||"Customer",path:"/admin/customers"}));const em=enquiries.slice(0,5).map(enquiry=>({id:enquiry.id,title:enquiry.subject||"Enquiry",subtitle:enquiry.customerName||enquiry.email||"Enquiry",path:"/admin/enquiries"}));setSearchGroups([{label:"Products",results:pm},{label:"Categories",results:cm},{label:"Orders",results:om},{label:"Customers",results:cum},{label:"Enquiries",results:em}].filter(group=>group.results.length>0));setSearchError(failures>0?"Some result groups could not be loaded. Showing available matches.":null);setSearchHasSearched(true);setSearchLoading(false);},300);return()=>window.clearTimeout(timer);},[searchValue]);
+ const handleNavigate=(path:string)=>{closeDrawer();onNavigate(path)};const handleSearchChange=(value:string)=>{setSearchValue(value);setSearchOpen(true)};const handleSearchClear=()=>{setSearchValue("");setSearchOpen(false)};const handleSearchResultSelect=(result:GlobalSearchResult)=>{setSearchValue("");setSearchOpen(false);setSearchGroups([]);setActiveSearchIndex(-1);handleNavigate(result.path)};
+ const handleSearchKeyDown=(event:ReactKeyboardEvent<HTMLInputElement>)=>{const count=searchGroups.reduce((n,g)=>n+g.results.length,0);if(event.key==="Escape"){event.preventDefault();setSearchOpen(false);setActiveSearchIndex(-1);return;}if(!count)return;if(event.key==="ArrowDown"||event.key==="ArrowUp"){event.preventDefault();setSearchOpen(true);setActiveSearchIndex(current=>event.key==="ArrowDown"?(current<count-1?current+1:0):(current>0?current-1:count-1));return;}if(event.key==="Enter"&&activeSearchIndex>=0){event.preventDefault();const flat=searchGroups.reduce<GlobalSearchResult[]>((items,group)=>items.concat(group.results),[]);const selected=flat[activeSearchIndex];if(selected)handleSearchResultSelect(selected);}};
+ return <div className="flex min-h-screen min-w-0 overflow-x-hidden bg-[#F5F4F2]"><AdminSidebar currentPath={currentPath} onNavigate={handleNavigate} onLogout={onLogout} isOpen={isDrawerOpen} isMobileViewport={isMobileViewport} onClose={closeDrawer}/><div className="flex min-w-0 flex-1 flex-col lg:ml-64"><AdminHeader title={title} onLogout={onLogout} adminUser={adminUser} onMenuOpen={()=>setIsDrawerOpen(true)} menuButtonRef={menuButtonRef} showMenu={isMobileViewport} searchValue={searchValue} searchGroups={searchGroups} searchLoading={searchLoading} searchHasSearched={searchHasSearched} searchError={searchError} searchOpen={searchOpen} activeSearchIndex={activeSearchIndex} onSearchChange={handleSearchChange} onSearchFocus={()=>setSearchOpen(true)} onSearchDismiss={()=>setSearchOpen(false)} onSearchClear={handleSearchClear} onSearchKeyDown={handleSearchKeyDown} onSearchResultSelect={handleSearchResultSelect}/><main className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto p-4 sm:p-6 lg:p-8">{children}</main></div></div>;
 }
-
-function AdminLayout({
-  children,
-  currentPath,
-  onNavigate,
-  title,
-  onLogout,
-  adminUser,
-}: AdminLayoutProps) {
-  return (
-    <div className="flex min-h-screen bg-[#F5F4F2]">
-      <AdminSidebar currentPath={currentPath} onNavigate={onNavigate} onLogout={onLogout} />
-      <div className="flex-1 flex flex-col lg:ml-64">
-        <AdminHeader title={title} onLogout={onLogout} adminUser={adminUser} />
-        <main className="flex-1 p-6 lg:p-8 overflow-auto">{children}</main>
-      </div>
-    </div>
-  );
-}
-
 export default AdminLayout;

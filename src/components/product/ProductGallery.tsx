@@ -2,6 +2,65 @@ import { useState, useEffect, useMemo } from "react";
 import { useShop } from "../../context/ShopContext";
 import { getCustomerToken } from "../../services/customerAuth";
 import { resolveProductImage, type BackendProduct } from "../../services/productApi";
+import ProductImage from "./ProductImage";
+
+const LEGACY_MOCK_IMAGE_PATTERN =
+  /(?:^|\/)src\/assets\/products\/img-[1-5]\.png(?:$|\?)|(?:^|\/)assets\/products\/img-[1-5](?:-[a-z0-9]+)?\.png(?:$|\?)|^img-[1-5]\.png$/i;
+
+function isLegacyMockProductImage(rawPath: string): boolean {
+  const normalized = rawPath.trim().toLowerCase();
+  if (!normalized) return true;
+  return LEGACY_MOCK_IMAGE_PATTERN.test(normalized);
+}
+
+function resolveDatabaseGalleryImage(rawPath: unknown): string | null {
+  if (typeof rawPath !== "string") return null;
+  const trimmed = rawPath.trim();
+  if (!trimmed || isLegacyMockProductImage(trimmed)) {
+    return null;
+  }
+
+  if (
+    trimmed.startsWith("http://") ||
+    trimmed.startsWith("https://") ||
+    trimmed.startsWith("data:") ||
+    trimmed.startsWith("blob:") ||
+    trimmed.startsWith("/uploads/") ||
+    trimmed.startsWith("uploads/")
+  ) {
+    return resolveProductImage(trimmed);
+  }
+
+  return trimmed.startsWith("/") ? trimmed : null;
+}
+
+function NeutralGalleryPlaceholder({ compact = false }: { compact?: boolean }) {
+  return (
+    <div
+      className="flex h-full w-full flex-col items-center justify-center bg-[#F7F7F2] text-[#7A8C80]"
+      aria-hidden="true"
+    >
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className={compact ? "h-6 w-6" : "h-12 w-12"}
+      >
+        <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
+        <path d="M2 21c0-3 1.85-5.36 5.08-6" />
+      </svg>
+      {!compact && (
+        <span className="mt-2 text-xs font-medium text-[#7A8C80]">
+          Product image unavailable
+        </span>
+      )}
+    </div>
+  );
+}
 
 export interface ProductGalleryProps {
   product?: BackendProduct;
@@ -28,70 +87,64 @@ export default function ProductGallery({ product }: ProductGalleryProps = {}) {
     await toggleWishlist(targetProduct);
   };
 
-  // Derive all unique, valid image URLs from product (supporting 1, 2, 4, etc. uploaded images)
+  // Derive all unique, valid database image URLs with primary product.image always first
   const galleryImages: string[] = useMemo(() => {
-    const list: string[] = [];
-
-    // Parse product.images if present (array of strings, or stringified JSON)
-    let rawImages: unknown = product?.images;
-    if (typeof rawImages === "string") {
-      try {
-        rawImages = JSON.parse(rawImages);
-      } catch {
-        rawImages = undefined;
-      }
-    }
-
-    if (Array.isArray(rawImages)) {
-      for (const item of rawImages) {
-        if (typeof item === "string" && item.trim()) {
-          list.push(item.trim());
-        }
-      }
-    }
-
-    // Ensure primary product.image is included as primary if not already in list
-    if (product?.image && typeof product.image === "string" && product.image.trim()) {
-      const primary = product.image.trim();
-      if (!list.includes(primary)) {
-        list.unshift(primary);
-      }
-    }
-
-    // If still no images from product, fallback to selectedProduct or default
-    if (list.length === 0) {
-      if (selectedProduct.image) {
-        list.push(selectedProduct.image);
-      } else {
-        list.push("");
-      }
-    }
-
-    // Resolve URLs and deduplicate while preserving original order
     const resolved: string[] = [];
     const seen = new Set<string>();
 
-    for (const raw of list) {
-      const resolvedUrl = resolveProductImage(raw);
+    const appendIfValid = (raw: unknown) => {
+      const resolvedUrl = resolveDatabaseGalleryImage(raw);
       if (resolvedUrl && !seen.has(resolvedUrl)) {
         seen.add(resolvedUrl);
         resolved.push(resolvedUrl);
       }
+    };
+
+    if (product) {
+      // 1. Always prioritize primary product.image first
+      appendIfValid(product.image);
+
+      // 2. Append remaining valid images from product.images without duplicates
+      let rawImages: unknown = product.images;
+      if (typeof rawImages === "string") {
+        try {
+          rawImages = JSON.parse(rawImages);
+        } catch {
+          rawImages = undefined;
+        }
+      }
+
+      if (Array.isArray(rawImages)) {
+        for (const item of rawImages) {
+          appendIfValid(item);
+        }
+      }
+    } else {
+      appendIfValid(selectedProduct.image);
     }
 
     return resolved;
-  }, [product?.id, product?.image, product?.images, selectedProduct.image]);
+  }, [product, selectedProduct.image]);
 
-  const primaryImage = galleryImages[0] || resolveProductImage("");
+  const primaryImage = galleryImages[0] || "";
 
   const [activeImage, setActiveImage] = useState<string>(primaryImage);
+  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const [isZoomed, setIsZoomed] = useState<boolean>(false);
 
-  // When switching products or when gallery images change, reset to primary image and reset zoom
+  // When switching products or when gallery images change, reset to primary image, error map, and zoom
   useEffect(() => {
     setActiveImage(primaryImage);
+    setFailedImages({});
     setIsZoomed(false);
   }, [product?.id, primaryImage]);
+
+  const markImageFailed = (src: string) => {
+    if (!src) return;
+    setFailedImages((prev) => (prev[src] ? prev : { ...prev, [src]: true }));
+  };
+
+  const hasRenderableActiveImage = Boolean(activeImage) && !failedImages[activeImage];
 
   // Thumbnails: exactly matches available images (1 for 1, 2 for 2, 4 for 4, etc. No duplicates)
   const thumbnails = galleryImages.map((src, idx) => ({
@@ -104,18 +157,23 @@ export default function ProductGallery({ product }: ProductGalleryProps = {}) {
     <div className="flex w-full max-w-[480px] flex-col gap-4">
       {/* Main Image Container */}
       <div className="relative aspect-[4/4.2] w-full overflow-hidden rounded-[24px] border border-[#E6EADF] bg-[#F7F7F2] shadow-[0_4px_20px_rgba(20,56,38,0.06)]">
-        {/* Main Product Image */}
-        <img
-          src={activeImage}
-          alt={`${productName} in nursery pot`}
-          className={`h-full w-full object-cover object-center transition-transform duration-300 ${
-            isZoomed ? "scale-125 cursor-zoom-out" : "hover:scale-105 cursor-zoom-in"
-          }`}
-          onClick={() => setIsZoomed((prev) => !prev)}
-          onError={(e) => {
-            (e.currentTarget as HTMLImageElement).src = resolveProductImage("");
-          }}
-        />
+        {/* Main Product Image or Neutral Placeholder */}
+        {hasRenderableActiveImage ? (
+          <ProductImage
+            src={activeImage}
+            alt={`${productName} in nursery pot`}
+            className={`h-full w-full object-cover object-center transition-transform duration-300 ${
+              isZoomed ? "scale-125 cursor-zoom-out" : "hover:scale-105 cursor-zoom-in"
+            }`}
+            onClick={() => setIsZoomed((prev) => !prev)}
+            onError={() => {
+              markImageFailed(activeImage);
+              setIsZoomed(false);
+            }}
+          />
+        ) : (
+          <NeutralGalleryPlaceholder />
+        )}
 
         {/* Product Badge (top-left) */}
         {productBadge && (
@@ -149,28 +207,30 @@ export default function ProductGallery({ product }: ProductGalleryProps = {}) {
         </button>
 
         {/* Zoom Indicator (bottom-right) */}
-        <button
-          type="button"
-          onClick={() => setIsZoomed((prev) => !prev)}
-          className="absolute bottom-3.5 right-3.5 z-10 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white/90 text-[#18382B] shadow-sm backdrop-blur-xs transition hover:bg-white"
-          title={isZoomed ? "Zoom out" : "Zoom in"}
-          aria-label="Toggle zoom"
-        >
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className="h-4 w-4"
+        {hasRenderableActiveImage && (
+          <button
+            type="button"
+            onClick={() => setIsZoomed((prev) => !prev)}
+            className="absolute bottom-3.5 right-3.5 z-10 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white/90 text-[#18382B] shadow-sm backdrop-blur-xs transition hover:bg-white"
+            title={isZoomed ? "Zoom out" : "Zoom in"}
+            aria-label="Toggle zoom"
           >
-            <circle cx="11" cy="11" r="8" />
-            <path d="m21 21-4.3-4.3" />
-            <path d="M11 8v6M8 11h6" />
-          </svg>
-        </button>
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="h-4 w-4"
+            >
+              <circle cx="11" cy="11" r="8" />
+              <path d="m21 21-4.3-4.3" />
+              <path d="M11 8v6M8 11h6" />
+            </svg>
+          </button>
+        )}
       </div>
 
       {/* Thumbnail Switchers: Exactly matches available product images (1, 2, 4, etc.) */}
@@ -178,11 +238,15 @@ export default function ProductGallery({ product }: ProductGalleryProps = {}) {
         <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
           {thumbnails.map((thumb) => {
             const isSelected = activeImage === thumb.src;
+            const isThumbFailed = Boolean(failedImages[thumb.src]);
             return (
               <button
                 key={thumb.id}
                 type="button"
-                onClick={() => setActiveImage(thumb.src)}
+                onClick={() => {
+                  setActiveImage(thumb.src);
+                  setIsZoomed(false);
+                }}
                 className={`relative h-20 w-20 cursor-pointer overflow-hidden rounded-[14px] border-2 bg-[#F7F7F2] transition-all sm:h-22 sm:w-22 ${
                   isSelected
                     ? "border-[#06452E] shadow-sm ring-2 ring-[#06452E]/25"
@@ -190,14 +254,16 @@ export default function ProductGallery({ product }: ProductGalleryProps = {}) {
                 }`}
                 aria-label={thumb.label}
               >
-                <img
-                  src={thumb.src}
-                  alt={thumb.label}
-                  className="h-full w-full object-cover object-center"
-                  onError={(e) => {
-                    (e.currentTarget as HTMLImageElement).src = resolveProductImage("");
-                  }}
-                />
+                {isThumbFailed ? (
+                  <NeutralGalleryPlaceholder compact />
+                ) : (
+                  <ProductImage
+                    src={thumb.src}
+                    alt={thumb.label}
+                    className="h-full w-full object-cover object-center"
+                    onError={() => markImageFailed(thumb.src)}
+                  />
+                )}
               </button>
             );
           })}

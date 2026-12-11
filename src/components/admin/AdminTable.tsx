@@ -14,14 +14,14 @@ interface AdminTableProps {
 
 function AdminTable({ columns, data, onRowClick }: AdminTableProps) {
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full">
+    <div className="w-full min-w-0 overflow-x-auto overscroll-x-contain [-webkit-overflow-scrolling:touch]">
+      <table className="w-full min-w-[680px] lg:min-w-0">
         <thead className="border-b-2 border-[#E8F0E5]">
           <tr>
             {columns.map((column) => (
               <th
                 key={column.key}
-                className="px-4 py-4 text-left text-xs font-semibold text-[#06452E] uppercase tracking-wider"
+                className="whitespace-nowrap px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider text-[#06452E] sm:px-4 sm:py-4"
               >
                 {column.header}
               </th>
@@ -33,12 +33,10 @@ function AdminTable({ columns, data, onRowClick }: AdminTableProps) {
             <tr
               key={index}
               onClick={() => onRowClick?.(row)}
-              className={`hover:bg-[#F8F9F7] transition-colors ${
-                onRowClick ? "cursor-pointer" : ""
-              }`}
+              className={`transition-colors hover:bg-[#F8F9F7] ${onRowClick ? "cursor-pointer" : ""}`}
             >
               {columns.map((column) => (
-                <td key={column.key} className="px-4 py-4 text-sm text-[#5A6C60]">
+                <td key={column.key} className="max-w-[280px] px-3 py-3 text-sm text-[#5A6C60] sm:px-4 sm:py-4">
                   {column.render ? column.render(row[column.key], row) : row[column.key]}
                 </td>
               ))}

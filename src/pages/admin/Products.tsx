@@ -4,10 +4,11 @@ import AdminTable from "../../components/admin/AdminTable";
 import {
   getProductsApi,
   deleteProductApi,
-  resolveProductImage,
+
   ApiError,
   type BackendProduct,
 } from "../../services/productApi";
+import ProductImage from "../../components/product/ProductImage";
 import { getCategoriesApi, type Category } from "../../services/categoryApi";
 import type { Product } from "../../types/admin";
 
@@ -133,15 +134,7 @@ function Products({ onNavigate }: ProductsProps) {
       render: (_: string, row: BackendProduct) => (
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-lg overflow-hidden border border-[#E8F0E5] bg-[#F8F9F7] shrink-0">
-            <img
-              src={resolveProductImage(row.image)}
-              alt={row.name}
-              className="w-full h-full object-cover"
-              onError={(e) => {
-                (e.currentTarget as HTMLImageElement).src =
-                  "/src/assets/products/img-1.png";
-              }}
-            />
+            <ProductImage src={row.image} alt={row.name} className="w-full h-full object-cover" />
           </div>
           <div>
             <p className="font-semibold text-[#06452E]">{row.name}</p>
@@ -276,7 +269,7 @@ function Products({ onNavigate }: ProductsProps) {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-4 sm:space-y-6">
       <AdminPageHeader
         title="Products"
         subtitle="Manage your product inventory"
@@ -402,7 +395,7 @@ function Products({ onNavigate }: ProductsProps) {
 
       {/* Products table card */}
       {!isLoading && !fetchError && (
-        <div className="bg-white rounded-2xl p-6 shadow-sm border border-[#E8F0E5]">
+        <div className="bg-white rounded-2xl p-4 shadow-sm border sm:p-6 border-[#E8F0E5]">
           <div className="flex flex-col sm:flex-row gap-4 mb-6">
             <div className="flex-1">
               <label className="block text-sm font-semibold text-[#06452E] mb-2">

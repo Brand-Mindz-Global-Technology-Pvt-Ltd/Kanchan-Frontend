@@ -5,11 +5,12 @@ import {
   getProductByIdApi,
   updateProductApi,
   uploadProductImageApi,
-  resolveProductImage,
+
   ApiError,
   type UpdateProductInput,
 } from "../../services/productApi";
 import type { Product } from "../../types/admin";
+import ProductImage from "../../components/product/ProductImage";
 
 const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB
@@ -133,9 +134,7 @@ function EditProduct({ onNavigate, onUpdate, productId }: EditProductProps) {
       }
 
       setExistingImages(initialExisting);
-      setPreviewUrls(
-        initialExisting.map((url) => (url ? resolveProductImage(url) : ""))
-      );
+      setPreviewUrls(initialExisting);
       setNewImageFiles([null, null, null, null]);
     } catch (err: unknown) {
       const isAuthError = err instanceof ApiError && err.status === 401;
@@ -266,8 +265,7 @@ function EditProduct({ onNavigate, onUpdate, productId }: EditProductProps) {
         }
       }
 
-      const fallbackImage = "/src/assets/products/img-1.png";
-      const primaryImage = finalImages[0] || fallbackImage;
+      const primaryImage = finalImages[0] || "";
       const additionalImages = finalImages.length > 0 ? finalImages : undefined;
 
       // 2. Format prices
@@ -370,7 +368,7 @@ function EditProduct({ onNavigate, onUpdate, productId }: EditProductProps) {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-4 sm:space-y-6">
       <AdminPageHeader
         title="Edit Product"
         subtitle={`Editing ${formData.name || "Product"}`}
@@ -403,9 +401,9 @@ function EditProduct({ onNavigate, onUpdate, productId }: EditProductProps) {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-6">
+      <form onSubmit={handleSubmit} className="min-w-0 space-y-4 sm:space-y-6">
         {/* Basic Information Card */}
-        <div className="bg-white rounded-2xl p-8 shadow-sm border border-[#E8F0E5]">
+        <div className="bg-white rounded-2xl p-4 shadow-sm border sm:p-8 border-[#E8F0E5]">
           <h3 className="text-lg font-bold text-[#06452E] mb-6 pb-4 border-b border-[#E8F0E5]">
             Basic Information
           </h3>
@@ -493,7 +491,7 @@ function EditProduct({ onNavigate, onUpdate, productId }: EditProductProps) {
         </div>
 
         {/* Pricing and Inventory Card */}
-        <div className="bg-white rounded-2xl p-8 shadow-sm border border-[#E8F0E5]">
+        <div className="bg-white rounded-2xl p-4 shadow-sm border sm:p-8 border-[#E8F0E5]">
           <h3 className="text-lg font-bold text-[#06452E] mb-6 pb-4 border-b border-[#E8F0E5]">
             Pricing and Inventory
           </h3>
@@ -550,7 +548,7 @@ function EditProduct({ onNavigate, onUpdate, productId }: EditProductProps) {
         </div>
 
         {/* Product Images Card */}
-        <div className="bg-white rounded-2xl p-8 shadow-sm border border-[#E8F0E5]">
+        <div className="bg-white rounded-2xl p-4 shadow-sm border sm:p-8 border-[#E8F0E5]">
           <h3 className="text-lg font-bold text-[#06452E] mb-6 pb-4 border-b border-[#E8F0E5]">
             Product Images (Up to 4)
           </h3>
@@ -565,7 +563,7 @@ function EditProduct({ onNavigate, onUpdate, productId }: EditProductProps) {
                       }`}
                   >
                     {previewUrls[index] ? (
-                      <img
+                      <ProductImage
                         src={previewUrls[index]}
                         alt={`Product image ${index + 1}`}
                         className="w-full h-full object-cover rounded-lg"
@@ -617,7 +615,7 @@ function EditProduct({ onNavigate, onUpdate, productId }: EditProductProps) {
         </div>
 
         {/* Action Buttons */}
-        <div className="flex gap-4 pt-4">
+        <div className="flex flex-col-reverse gap-3 pt-4 sm:flex-row sm:gap-4">
           <button
             type="submit"
             disabled={isSubmitting}

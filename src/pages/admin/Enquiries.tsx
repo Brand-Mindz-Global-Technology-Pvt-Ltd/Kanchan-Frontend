@@ -112,6 +112,14 @@ function Enquiries({ onNavigate }: EnquiriesProps) {
     setSelectedEnquiry(null);
   };
 
+  useEffect(() => {
+    if (!isModalOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [isModalOpen]);
   // Connect live status update API
   const handleUpdateStatus = async (id: string, newStatus: EnquiryStatus) => {
     if (updatingId || deletingId) return;
@@ -375,7 +383,7 @@ function Enquiries({ onNavigate }: EnquiriesProps) {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-4 sm:space-y-6">
       <AdminPageHeader
         title="Enquiries"
         subtitle="Manage customer questions, plant doctor queries, and corporate requests"
@@ -506,7 +514,7 @@ function Enquiries({ onNavigate }: EnquiriesProps) {
 
       {/* Main Table Card */}
       {!isLoading && !fetchError && (
-        <div className="bg-white rounded-2xl p-6 shadow-sm border border-[#E8F0E5]">
+        <div className="bg-white rounded-2xl p-4 shadow-sm border sm:p-6 border-[#E8F0E5]">
           {/* Search & Filter Header Bar */}
           <div className="flex flex-col sm:flex-row gap-4 mb-6 sm:items-end justify-between">
             <div className="flex-1 max-w-md">
@@ -646,7 +654,7 @@ function Enquiries({ onNavigate }: EnquiriesProps) {
             if (e.target === e.currentTarget) handleCloseModal();
           }}
         >
-          <div className="relative w-full max-w-2xl bg-white rounded-2xl p-6 sm:p-8 shadow-2xl border border-[#E8F0E5] my-auto animate-scale-in">
+          <div className="relative my-auto max-h-[calc(100dvh-2rem)] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-4 shadow-2xl border border-[#E8F0E5] animate-scale-in sm:p-8">
             {/* Modal Header */}
             <div className="flex items-start justify-between pb-4 mb-5 border-b border-[#E8F0E5]">
               <div>

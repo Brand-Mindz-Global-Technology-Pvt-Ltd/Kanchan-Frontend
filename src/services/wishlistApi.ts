@@ -3,7 +3,6 @@ import {
   getCustomerToken,
   clearCustomerSession,
 } from "./customerAuth";
-import { resolveProductImage } from "./productApi";
 
 export interface BackendWishlistItem {
   productId: string;
@@ -34,73 +33,6 @@ export class WishlistApiError extends Error {
     this.status = status;
     this.code = code;
   }
-}
-
-/**
- * Normalizes frontend alias IDs to database canonical IDs.
- * Handles duplicate numbers (-2), slugs, abbreviations, and UI keys.
- */
-export function resolveCanonicalProductId(rawId: string): string {
-  const norm = (rawId || "").trim().toLowerCase();
-  if (!norm) return "";
-
-  // Exact database IDs
-  if (
-    norm === "areca-palm-1" ||
-    norm === "monstera-1" ||
-    norm === "snake-plant-1" ||
-    norm === "peace-lily-1" ||
-    norm === "pothos-1" ||
-    norm === "ficus-1" ||
-    norm === "brass-mister" ||
-    norm === "neem-shield" ||
-    norm === "vermicompost"
-  ) {
-    return norm;
-  }
-
-  // Areca Palm
-  if (norm.includes("areca")) {
-    return "areca-palm-1";
-  }
-
-  // Monstera Deliciosa
-  if (norm.includes("monstera")) {
-    return "monstera-1";
-  }
-
-  // Snake Plant Zeylanica
-  if (norm.includes("snake")) {
-    return "snake-plant-1";
-  }
-
-  // Peace Lily Sensation
-  if (norm.includes("peace")) {
-    return "peace-lily-1";
-  }
-
-  // Golden Pothos
-  if (norm.includes("pothos")) {
-    return "pothos-1";
-  }
-
-  // Ficus Lyrata
-  if (norm.includes("ficus")) {
-    return "ficus-1";
-  }
-
-  // Care Add-ons
-  if (norm.includes("brass") || norm.includes("mister")) {
-    return "brass-mister";
-  }
-  if (norm.includes("neem") || norm.includes("shield")) {
-    return "neem-shield";
-  }
-  if (norm.includes("vermi") || norm.includes("compost")) {
-    return "vermicompost";
-  }
-
-  return norm;
 }
 
 /**
@@ -160,7 +92,10 @@ export async function addToWishlistApi(
     throw new WishlistApiError("Please sign in to add items to your wishlist.", 401);
   }
 
-  const resolvedId = resolveCanonicalProductId(productId);
+  const exactProductId = productId.trim();
+  if (!exactProductId) {
+    throw new WishlistApiError("Product ID is required.", 400);
+  }
 
   let response: Response;
   try {
@@ -172,7 +107,7 @@ export async function addToWishlistApi(
         Authorization: `Bearer ${token}`,
       },
       body: JSON.stringify({
-        productId: resolvedId,
+        productId: exactProductId,
       }),
     });
   } catch (netErr: unknown) {
@@ -218,12 +153,15 @@ export async function removeFromWishlistApi(
     throw new WishlistApiError("Please sign in to remove items from your wishlist.", 401);
   }
 
-  const resolvedId = resolveCanonicalProductId(productId);
+  const exactProductId = productId.trim();
+  if (!exactProductId) {
+    throw new WishlistApiError("Product ID is required.", 400);
+  }
 
   let response: Response;
   try {
     response = await fetch(
-      `${API_BASE_URL}/api/wishlist?productId=${encodeURIComponent(resolvedId)}`,
+      `${API_BASE_URL}/api/wishlist?productId=${encodeURIComponent(exactProductId)}`,
       {
         method: "DELETE",
         headers: {

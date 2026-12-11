@@ -125,7 +125,7 @@ export default function NurseryLocation() {
                     lineHeight: 1.4,
                   }}
                 >
-                  125 Greenery Street, Koramangala, Bangalore 560001
+                  Chennai, Perambur, Tamil Nadu
                 </span>
               </div>
             </div>

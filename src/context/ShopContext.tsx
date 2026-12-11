@@ -7,13 +7,13 @@ import {
   updateCartItemQuantityApi,
   removeCartItemApi,
   clearCartApi,
+  type BackendCartSummary,
   CartApiError,
 } from "../services/cartApi";
 import {
   fetchWishlistApi,
   addToWishlistApi,
   removeFromWishlistApi,
-  resolveCanonicalProductId,
   type BackendWishlistItem,
   WishlistApiError,
 } from "../services/wishlistApi";
@@ -299,6 +299,7 @@ export const INITIAL_CART_ITEMS: CartProductItem[] = [];
 interface ShopContextType {
   cartItems: CartProductItem[];
   isCartLoading: boolean;
+  isCartMutating: boolean;
   cartError: string | null;
   reloadCart: () => Promise<void>;
   isCartAuthenticated: boolean;
@@ -317,11 +318,14 @@ interface ShopContextType {
   clearCart: () => void;
   subtotal: number;
   totalSavings: number;
+  deliveryFee: number | null;
+  totalPayable: number | null;
   totalCount: number;
   freeShippingThreshold: number;
   isFreeShipping: boolean;
   remainingForFree: number;
   shippingProgressPct: number;
+  cartSummary: BackendCartSummary | null;
 
   // Selected Product State
   selectedProductId: string;
@@ -392,10 +396,14 @@ function findProductById(rawId: string): DetailedProduct {
 
 export function ShopProvider({ children }: { children: React.ReactNode }) {
   const [cartItems, setCartItems] = useState<CartProductItem[]>([]);
+  const [cartSummary, setCartSummary] = useState<BackendCartSummary | null>(null);
   const [isCartLoading, setIsCartLoading] = useState<boolean>(() => !!getCustomerToken());
+  const [pendingCartMutations, setPendingCartMutations] = useState<number>(0);
+  const isCartMutating = pendingCartMutations > 0;
   const [cartError, setCartError] = useState<string | null>(null);
   const [isCartAuthenticated, setIsCartAuthenticated] = useState<boolean>(() => !!getCustomerToken());
   const syncSeqRef = useRef<number>(0);
+  const mutationSeqRef = useRef<number>(0);
 
   // Wishlist state
   const [wishlistItems, setWishlistItems] = useState<BackendWishlistItem[]>([]);
@@ -438,6 +446,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     if (!token) {
       setIsCartAuthenticated(false);
       setCartItems([]);
+      setCartSummary(null);
       setIsCartLoading(false);
       setCartError(null);
       if (typeof window !== "undefined") {
@@ -466,6 +475,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         image: resolveProductImage(item.image),
         isSaved: false,
       }));
+      setCartSummary(summary);
       setCartItems(mapped);
       setIsCartLoading(false);
       setCartError(null);
@@ -482,6 +492,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       // Never wipe out saved cart on network errors or initial loading glitch!
       if (err instanceof CartApiError && err.status === 401) {
         setIsCartAuthenticated(false);
+        setCartSummary(null);
         setCartItems([]);
       }
     }
@@ -599,6 +610,10 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
+    const currentMutationSeq = ++mutationSeqRef.current;
+    setCartSummary(null);
+    setPendingCartMutations((count) => count + 1);
+
     // Optimistic UI update
     setCartItems((prev) => {
       const existingIdx = prev.findIndex(
@@ -635,6 +650,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         variant: newItem.variant,
         potType: newItem.potType,
       });
+      if (currentMutationSeq !== mutationSeqRef.current) return;
       const mapped = summary.items.map((item) => ({
         id: item.productId,
         name: item.name,
@@ -646,10 +662,13 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         image: resolveProductImage(item.image),
         isSaved: false,
       }));
+      setCartSummary(summary);
       setCartItems(mapped);
     } catch (err: unknown) {
       console.error("Failed to add to database cart:", err);
-      syncCart();
+      await syncCart();
+    } finally {
+      setPendingCartMutations((count) => Math.max(0, count - 1));
     }
   };
 
@@ -679,6 +698,10 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
 
     if (!token) return;
 
+    const currentMutationSeq = ++mutationSeqRef.current;
+    setCartSummary(null);
+    setPendingCartMutations((count) => count + 1);
+
     try {
       const summary = await updateCartItemQuantityApi({
         productId: id,
@@ -686,6 +709,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         variant,
         potType: targetItem.potType,
       });
+      if (currentMutationSeq !== mutationSeqRef.current) return;
       const mapped = summary.items.map((item) => ({
         id: item.productId,
         name: item.name,
@@ -697,10 +721,13 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         image: resolveProductImage(item.image),
         isSaved: false,
       }));
+      setCartSummary(summary);
       setCartItems(mapped);
     } catch (err: unknown) {
       console.error("Failed to update cart quantity in database:", err);
-      syncCart();
+      await syncCart();
+    } finally {
+      setPendingCartMutations((count) => Math.max(0, count - 1));
     }
   };
 
@@ -722,12 +749,17 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
 
     if (!token) return;
 
+    const currentMutationSeq = ++mutationSeqRef.current;
+    setCartSummary(null);
+    setPendingCartMutations((count) => count + 1);
+
     try {
       const summary = await removeCartItemApi({
         productId: id,
         variant,
         potType: targetItem?.potType,
       });
+      if (currentMutationSeq !== mutationSeqRef.current) return;
       const mapped = summary.items.map((item) => ({
         id: item.productId,
         name: item.name,
@@ -739,36 +771,43 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         image: resolveProductImage(item.image),
         isSaved: false,
       }));
+      setCartSummary(summary);
       setCartItems(mapped);
     } catch (err: unknown) {
       console.error("Failed to remove item from database cart:", err);
-      syncCart();
+      await syncCart();
+    } finally {
+      setPendingCartMutations((count) => Math.max(0, count - 1));
     }
   };
 
   const clearCart = async () => {
     const token = getCustomerToken();
     setCartItems([]);
+    setCartSummary(null);
 
     if (!token) return;
 
+    const currentMutationSeq = ++mutationSeqRef.current;
+    setPendingCartMutations((count) => count + 1);
+
     try {
-      await clearCartApi();
+      const summary = await clearCartApi();
+      if (currentMutationSeq !== mutationSeqRef.current) return;
+      setCartSummary(summary);
     } catch (err: unknown) {
       console.error("Failed to clear cart in database:", err);
-      syncCart();
+      await syncCart();
+    } finally {
+      setPendingCartMutations((count) => Math.max(0, count - 1));
     }
   };
 
   const isProductWishlisted = useCallback(
     (productId: string): boolean => {
-      if (!productId) return false;
-      const target = resolveCanonicalProductId(productId);
-      return wishlistItems.some(
-        (item) =>
-          resolveCanonicalProductId(item.productId) === target ||
-          item.productId === productId
-      );
+      const exactId = (productId || "").trim();
+      if (!exactId) return false;
+      return wishlistItems.some((item) => item.productId === exactId);
     },
     [wishlistItems]
   );
@@ -790,18 +829,15 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      const resolvedId = resolveCanonicalProductId(product.id);
-      if (
-        wishlistItems.some(
-          (i) => resolveCanonicalProductId(i.productId) === resolvedId
-        )
-      ) {
+      const exactId = (product.id || "").trim();
+      if (!exactId) return;
+      if (wishlistItems.some((i) => i.productId === exactId)) {
         return;
       }
 
       // Optimistic update
       const optimisticItem: BackendWishlistItem = {
-        productId: resolvedId,
+        productId: exactId,
         name: product.name || "Plant",
         price: product.price || 0,
         originalPrice: product.originalPrice || product.price || 0,
@@ -815,7 +851,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       setWishlistItems((prev) => [optimisticItem, ...prev]);
 
       try {
-        const res = await addToWishlistApi(resolvedId);
+        const res = await addToWishlistApi(exactId);
         setWishlistItems(res.items || []);
       } catch (err) {
         console.error("Failed to add to wishlist in database:", err);
@@ -828,21 +864,16 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
   const removeFromWishlist = useCallback(
     async (productId: string) => {
       const token = getCustomerToken();
-      const resolvedId = resolveCanonicalProductId(productId);
+      const exactId = (productId || "").trim();
+      if (!exactId) return;
 
       // Optimistic update
-      setWishlistItems((prev) =>
-        prev.filter(
-          (i) =>
-            resolveCanonicalProductId(i.productId) !== resolvedId &&
-            i.productId !== productId
-        )
-      );
+      setWishlistItems((prev) => prev.filter((i) => i.productId !== exactId));
 
       if (!token) return;
 
       try {
-        const res = await removeFromWishlistApi(resolvedId);
+        const res = await removeFromWishlistApi(exactId);
         setWishlistItems(res.items || []);
       } catch (err) {
         console.error("Failed to remove from wishlist in database:", err);
@@ -881,22 +912,40 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     [isProductWishlisted, addToWishlist, removeFromWishlist]
   );
 
-  const subtotal = cartItems.reduce(
-    (sum, item) => sum + item.price * item.quantity,
-    0
-  );
+  const subtotal =
+    cartSummary !== null
+      ? cartSummary.subtotal
+      : cartItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
 
-  const totalSavings = cartItems.reduce((sum, item) => {
-    if (item.originalPrice && item.originalPrice > item.price) {
-      return sum + (item.originalPrice - item.price) * item.quantity;
-    }
-    return sum;
-  }, 0);
+  const totalSavings =
+    cartSummary !== null
+      ? cartSummary.totalSavings
+      : cartItems.reduce((sum, item) => {
+          if (item.originalPrice && item.originalPrice > item.price) {
+            return sum + (item.originalPrice - item.price) * item.quantity;
+          }
+          return sum;
+        }, 0);
 
-  const totalCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
+  const totalCount =
+    cartSummary !== null
+      ? cartSummary.itemCount
+      : cartItems.reduce((sum, item) => sum + item.quantity, 0);
 
-  const freeShippingThreshold = 799;
-  const isFreeShipping = subtotal >= freeShippingThreshold;
+  const freeShippingThreshold = cartSummary?.freeShippingThreshold ?? 799;
+  const deliveryFee =
+    cartSummary !== null
+      ? cartSummary.deliveryFee
+      : cartItems.length === 0
+      ? 0
+      : null;
+  const totalPayable =
+    cartSummary !== null
+      ? cartSummary.totalPayable
+      : cartItems.length === 0
+      ? 0
+      : null;
+  const isFreeShipping = cartSummary?.isFreeShipping ?? false;
   const remainingForFree = Math.max(0, freeShippingThreshold - subtotal);
   const shippingProgressPct = Math.min(
     100,
@@ -911,6 +960,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       value={{
         cartItems,
         isCartLoading,
+        isCartMutating,
         cartError,
         reloadCart: syncCart,
         isCartAuthenticated,
@@ -920,11 +970,14 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         clearCart,
         subtotal,
         totalSavings,
+        deliveryFee,
+        totalPayable,
         totalCount,
         freeShippingThreshold,
         isFreeShipping,
         remainingForFree,
         shippingProgressPct,
+        cartSummary,
         selectedProductId,
         setSelectedProductId,
         selectedProduct,

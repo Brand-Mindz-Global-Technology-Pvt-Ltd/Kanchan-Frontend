@@ -1,4 +1,4 @@
-import { getAdminToken } from "./adminAuth";
+import { getAdminToken, clearAdminSession } from "./adminAuth";
 
 // API Base URL - defaults to http://localhost:5000 as specified
 export const API_BASE_URL = (
@@ -149,6 +149,21 @@ export async function getCategoryByIdApi(id: string): Promise<Category> {
   return data.data;
 }
 
+function throwCategoryMutationError(
+  response: Response,
+  data: { error?: string; message?: string } | null,
+  fallbackMessage: string
+): never {
+  if (response.status === 401) {
+    clearAdminSession();
+  }
+  const errorMsg =
+    data?.error ||
+    data?.message ||
+    `${fallbackMessage} (Server returned status ${response.status})`;
+  throw new CategoryApiError(errorMsg, response.status);
+}
+
 /**
  * Creates a new category in the Kanchan database (POST /api/categories).
  * Protected route - requires active admin session token.
@@ -181,11 +196,7 @@ export async function createCategoryApi(
   const data: CategoryActionResponse | null = await response.json().catch(() => null);
 
   if (!response.ok || !data?.success) {
-    const errorMsg =
-      data?.error ||
-      data?.message ||
-      `Failed to create category (Server returned status ${response.status})`;
-    throw new CategoryApiError(errorMsg, response.status);
+    throwCategoryMutationError(response, data, "Failed to create category");
   }
 
   if (!data.data) {
@@ -233,11 +244,7 @@ export async function updateCategoryApi(
   const data: CategoryActionResponse | null = await response.json().catch(() => null);
 
   if (!response.ok || !data?.success) {
-    const errorMsg =
-      data?.error ||
-      data?.message ||
-      `Failed to update category (Server returned status ${response.status})`;
-    throw new CategoryApiError(errorMsg, response.status);
+    throwCategoryMutationError(response, data, "Failed to update category");
   }
 
   if (!data.data) {
@@ -282,11 +289,7 @@ export async function deleteCategoryApi(
   const data: CategoryActionResponse | null = await response.json().catch(() => null);
 
   if (!response.ok || !data?.success) {
-    const errorMsg =
-      data?.error ||
-      data?.message ||
-      `Failed to delete category (Server returned status ${response.status})`;
-    throw new CategoryApiError(errorMsg, response.status);
+    throwCategoryMutationError(response, data, "Failed to delete category");
   }
 
   return {
@@ -334,11 +337,7 @@ export async function uploadCategoryImageApi(file: File): Promise<string> {
   const data: UploadCategoryImageResponse | null = await response.json().catch(() => null);
 
   if (!response.ok || !data?.success) {
-    const errorMsg =
-      data?.error ||
-      data?.message ||
-      `Failed to upload category image (Server returned status ${response.status})`;
-    throw new CategoryApiError(errorMsg, response.status);
+    throwCategoryMutationError(response, data, "Failed to upload category image");
   }
 
   if (!data.data?.imageUrl) {

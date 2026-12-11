@@ -6,7 +6,7 @@ import {
   type AdminDashboardData,
   type DashboardTimelinePoint,
 } from "../../services/adminDashboardApi";
-import { resolveProductImage } from "../../services/productApi";
+import ProductImage from "../../components/product/ProductImage";
 
 interface DashboardProps {
   onNavigate?: (path: string) => void;
@@ -60,47 +60,33 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
 
   // SVG Chart Calculation
   const timelinePoints = useMemo(() => {
-    return data?.revenueTimeline || [];
+    return Array.isArray(data?.revenueTimeline) ? data.revenueTimeline : [];
   }, [data]);
 
   const chartMetrics = useMemo(() => {
-    if (timelinePoints.length === 0) {
-      return { maxVal: 1000, pointsGross: "", pointsRealized: "" };
-    }
-    const maxSale = Math.max(...timelinePoints.map((p) => p.grossSales), 500);
-    const maxVal = Math.ceil(maxSale * 1.15); // Add headroom
-
     const width = 600;
     const height = 180;
     const paddingX = 40;
     const paddingY = 20;
     const chartW = width - paddingX * 2;
     const chartH = height - paddingY * 2;
-
+    const maxSale = Math.max(...timelinePoints.map((point) => Number(point.grossSales) || 0), 500);
+    const maxVal = Math.ceil(maxSale * 1.15);
     const count = timelinePoints.length;
     const stepX = count > 1 ? chartW / (count - 1) : chartW / 2;
 
-    const grossCoords = timelinePoints.map((p, idx) => {
-      const x = paddingX + (count > 1 ? idx * stepX : chartW / 2);
-      const y = height - paddingY - (p.grossSales / maxVal) * chartH;
-      return { x, y, point: p };
-    });
+    const grossCoords = timelinePoints.map((point, index) => ({
+      x: paddingX + (count > 1 ? index * stepX : chartW / 2),
+      y: height - paddingY - ((Number(point.grossSales) || 0) / maxVal) * chartH,
+      point,
+    }));
+    const realizedCoords = timelinePoints.map((point, index) => ({
+      x: paddingX + (count > 1 ? index * stepX : chartW / 2),
+      y: height - paddingY - ((Number(point.realizedRevenue) || 0) / maxVal) * chartH,
+      point,
+    }));
 
-    const realizedCoords = timelinePoints.map((p, idx) => {
-      const x = paddingX + (count > 1 ? idx * stepX : chartW / 2);
-      const y = height - paddingY - (p.realizedRevenue / maxVal) * chartH;
-      return { x, y, point: p };
-    });
-
-    return {
-      maxVal,
-      grossCoords,
-      realizedCoords,
-      width,
-      height,
-      paddingX,
-      paddingY,
-    };
+    return { maxVal, grossCoords, realizedCoords, width, height, paddingX, paddingY };
   }, [timelinePoints]);
 
   return (
@@ -222,19 +208,19 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
             </p>
           </div>
         ) : (
-          <div className="relative w-full overflow-hidden">
+          <div className="relative min-w-0 w-full overflow-hidden">
             {/* Hover Tooltip Overlay */}
             {hoveredPoint && (
-              <div className="absolute top-2 right-4 z-10 bg-[#06452E] text-white px-3 py-1.5 rounded-lg shadow-md text-xs pointer-events-none">
+              <div className="absolute left-2 right-2 top-2 z-10 rounded-lg bg-[#06452E] px-2 py-1.5 text-[10px] text-white shadow-md pointer-events-none sm:left-auto sm:right-4 sm:px-3 sm:text-xs">
                 <span className="font-bold">{hoveredPoint.date}</span>: {hoveredPoint.dailyOrders} {hoveredPoint.dailyOrders === 1 ? "order" : "orders"} · Gross ₹{hoveredPoint.grossSales.toLocaleString()} · Realized ₹{hoveredPoint.realizedRevenue.toLocaleString()}
               </div>
             )}
 
             {/* Responsive SVG Chart */}
-            <div className="w-full aspect-[3/1] min-h-[180px]">
+            <div className="w-full min-h-[180px]" style={{ aspectRatio: "3 / 1" }}>
               <svg
                 viewBox={`0 0 ${chartMetrics.width} ${chartMetrics.height}`}
-                className="w-full h-full overflow-visible"
+                className="block w-full h-full overflow-visible" style={{ display: "block" }}
               >
                 {/* Horizontal Guide Grid Lines */}
                 {[0, 0.5, 1].map((ratio) => {
@@ -359,7 +345,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full">
+                <table className="min-w-[560px] w-full">
                   <thead>
                     <tr className="border-b border-[#EAEFE5]">
                       <th className="text-left pb-3 text-[11px] font-bold text-[#06452E] uppercase tracking-wider">
@@ -446,15 +432,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                       {index + 1}
                     </div>
                     <div className="w-10 h-10 rounded-lg overflow-hidden border border-[#E8F0E5] bg-white shrink-0">
-                      <img
-                        src={resolveProductImage(product.image)}
-                        alt={product.name}
-                        className="w-full h-full object-cover"
-                        onError={(e) => {
-                          (e.currentTarget as HTMLImageElement).src =
-                            "/src/assets/products/img-1.png";
-                        }}
-                      />
+                      <ProductImage src={product.image} alt={product.name} className="w-full h-full object-cover" />
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-xs sm:text-sm font-semibold text-[#06452E] truncate">

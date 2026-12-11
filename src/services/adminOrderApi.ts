@@ -8,21 +8,32 @@ export const API_BASE_URL = (
 
 export type AdminOrderStatus =
   | "pending"
+  | "confirmed"
   | "processing"
   | "shipped"
   | "delivered"
-  | "cancelled";
+  | "cancelled"
+  | "payment_failed";
 
 export const ADMIN_ORDER_STATUSES: readonly AdminOrderStatus[] = [
   "pending",
+  "confirmed",
   "processing",
   "shipped",
   "delivered",
   "cancelled",
+  "payment_failed",
 ] as const;
 
 export type AdminPaymentMethod = "online" | "cod";
 export type AdminPaymentStatus = "pending" | "paid" | "failed" | "refunded";
+
+export const ADMIN_PAYMENT_STATUSES: readonly AdminPaymentStatus[] = [
+  "pending",
+  "paid",
+  "failed",
+  "refunded",
+] as const;
 
 export interface AdminOrderItem {
   productId: string;
@@ -51,11 +62,15 @@ export interface AdminDeliveryAddress {
   name: string;
   phone: string;
   pincode: string;
-  addressLine1: string;
-  addressLine2?: string;
+  flatBuilding?: string;
+  streetColony?: string;
   landmark?: string;
-  city: string;
-  state: string;
+  tag?: "HOME" | "WORK" | string;
+  // Optional legacy fields for backward compatibility
+  addressLine1?: string;
+  addressLine2?: string;
+  city?: string;
+  state?: string;
   addressType?: "home" | "work" | "other";
   isDefault?: boolean;
 }
@@ -79,6 +94,9 @@ export interface AdminOrder {
   totalAmount: number;
   paymentMethod?: AdminPaymentMethod;
   paymentStatus: AdminPaymentStatus;
+  transactionId?: string;
+  merchantTransactionId?: string;
+  paymentCollectedAt?: string;
   orderStatus: AdminOrderStatus;
   orderDate: string;
   stockRestored?: boolean;
@@ -117,7 +135,8 @@ export class AdminOrderApiError extends Error {
  * Supports optional status filtering (e.g., 'pending', 'processing', 'shipped', 'delivered', 'cancelled').
  */
 export async function getAdminOrdersApi(
-  status?: AdminOrderStatus | string
+  status?: AdminOrderStatus | string,
+  paymentStatus?: AdminPaymentStatus | string
 ): Promise<AdminOrder[]> {
   const token = getAdminToken();
   if (!token) {
@@ -128,11 +147,15 @@ export async function getAdminOrdersApi(
     );
   }
 
-  let url = `${API_BASE_URL}/api/admin/orders`;
+  const params = new URLSearchParams();
   if (status && status !== "all") {
-    const normalized = status.trim().toLowerCase();
-    url += `?status=${encodeURIComponent(normalized)}`;
+    params.set("status", status.trim().toLowerCase());
   }
+  if (paymentStatus && paymentStatus !== "all") {
+    params.set("paymentStatus", paymentStatus.trim().toLowerCase());
+  }
+  const queryString = params.toString();
+  const url = `${API_BASE_URL}/api/admin/orders${queryString ? `?${queryString}` : ""}`;
 
   const response = await fetch(url, {
     method: "GET",
@@ -218,6 +241,59 @@ export async function updateAdminOrderStatusApi(
   if (!data.data || typeof data.data !== "object") {
     throw new AdminOrderApiError(
       "Invalid response format received from server upon status update",
+      response.status
+    );
+  }
+
+  return data.data;
+}
+
+/**
+ * Marks an eligible COD order's payment as collected ('paid') by admin.
+ * Sends PATCH /api/admin/orders/:id/payment-status with { paymentStatus: 'paid' }
+ */
+export async function markCodOrderPaidApi(orderId: string): Promise<AdminOrder> {
+  const token = getAdminToken();
+  if (!token) {
+    throw new AdminOrderApiError(
+      "Admin authentication required. Please sign in.",
+      401,
+      "UNAUTHORIZED"
+    );
+  }
+
+  if (!orderId || !orderId.trim()) {
+    throw new AdminOrderApiError(
+      "Order ID is required to update payment status.",
+      400,
+      "BAD_REQUEST"
+    );
+  }
+
+  const response = await fetch(
+    `${API_BASE_URL}/api/admin/orders/${encodeURIComponent(orderId.trim())}/payment-status`,
+    {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+      },
+      body: JSON.stringify({ paymentStatus: "paid" }),
+    }
+  );
+
+  const data = (await response.json().catch(() => null)) as UpdateAdminOrderStatusResponse | null;
+
+  if (!response.ok || !data?.success) {
+    const errorMessage =
+      data?.error || data?.message || `Failed to update payment status (${response.status})`;
+    throw new AdminOrderApiError(errorMessage, response.status);
+  }
+
+  if (!data.data || typeof data.data !== "object") {
+    throw new AdminOrderApiError(
+      "Invalid response format received from server upon payment update",
       response.status
     );
   }

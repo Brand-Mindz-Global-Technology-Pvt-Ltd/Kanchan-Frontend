@@ -42,73 +42,6 @@ export class CartApiError extends Error {
 }
 
 /**
- * Normalizes frontend alias IDs to database canonical IDs.
- * Handles duplicate numbers (-2), slugs, abbreviations, and UI keys.
- */
-export function resolveCanonicalProductId(rawId: string): string {
-  const norm = (rawId || "").trim().toLowerCase();
-  if (!norm) return "";
-
-  // Exact database IDs
-  if (
-    norm === "areca-palm-1" ||
-    norm === "monstera-1" ||
-    norm === "snake-plant-1" ||
-    norm === "peace-lily-1" ||
-    norm === "pothos-1" ||
-    norm === "ficus-1" ||
-    norm === "brass-mister" ||
-    norm === "neem-shield" ||
-    norm === "vermicompost"
-  ) {
-    return norm;
-  }
-
-  // Areca Palm (areca-palm, areca-palm-2, areca, arecapalm, item-areca-palm)
-  if (norm.includes("areca")) {
-    return "areca-palm-1";
-  }
-
-  // Monstera Deliciosa (monstera, monstera-2, monstera-deliciosa, item-monstera)
-  if (norm.includes("monstera")) {
-    return "monstera-1";
-  }
-
-  // Snake Plant Zeylanica (snake-plant, snake-plant-2, snake-plant-zeylanica, item-snake-plant, snake)
-  if (norm.includes("snake")) {
-    return "snake-plant-1";
-  }
-
-  // Peace Lily Sensation (peace-lily, peace-lily-2, peace-lily-sensation, item-peace-lily, peace)
-  if (norm.includes("peace")) {
-    return "peace-lily-1";
-  }
-
-  // Golden Pothos (pothos, pothos-2, golden-pothos, item-pothos)
-  if (norm.includes("pothos")) {
-    return "pothos-1";
-  }
-
-  // Ficus Lyrata (ficus, ficus-2, ficus-lyrata, item-ficus)
-  if (norm.includes("ficus")) {
-    return "ficus-1";
-  }
-
-  // Care Add-ons
-  if (norm.includes("brass") || norm.includes("mister")) {
-    return "brass-mister";
-  }
-  if (norm.includes("neem") || norm.includes("shield")) {
-    return "neem-shield";
-  }
-  if (norm.includes("vermi") || norm.includes("compost")) {
-    return "vermicompost";
-  }
-
-  return norm;
-}
-
-/**
  * Fetches the currently authenticated customer's cart summary from MySQL backend.
  */
 export async function fetchCartApi(): Promise<BackendCartSummary> {
@@ -168,7 +101,10 @@ export async function addToCartApi(input: {
     throw new CartApiError("Please sign in to add items to your cart.", 401);
   }
 
-  const resolvedId = resolveCanonicalProductId(input.productId);
+  const productId = input.productId.trim();
+  if (!productId) {
+    throw new CartApiError("Product ID is required.", 400);
+  }
 
   let response: Response;
   try {
@@ -180,7 +116,7 @@ export async function addToCartApi(input: {
         Authorization: `Bearer ${token}`,
       },
       body: JSON.stringify({
-        productId: resolvedId,
+        productId,
         quantity: input.quantity ?? 1,
         variant: input.variant,
         potType: input.potType,
@@ -228,7 +164,10 @@ export async function updateCartItemQuantityApi(input: {
     throw new CartApiError("Please sign in to update your cart.", 401);
   }
 
-  const resolvedId = resolveCanonicalProductId(input.productId);
+  const productId = input.productId.trim();
+  if (!productId) {
+    throw new CartApiError("Product ID is required.", 400);
+  }
 
   let response: Response;
   try {
@@ -240,7 +179,7 @@ export async function updateCartItemQuantityApi(input: {
         Authorization: `Bearer ${token}`,
       },
       body: JSON.stringify({
-        productId: resolvedId,
+        productId,
         quantity: input.quantity,
         variant: input.variant,
         potType: input.potType,
@@ -287,10 +226,13 @@ export async function removeCartItemApi(input: {
     throw new CartApiError("Please sign in to remove items from your cart.", 401);
   }
 
-  const resolvedId = resolveCanonicalProductId(input.productId);
+  const productId = input.productId.trim();
+  if (!productId) {
+    throw new CartApiError("Product ID is required.", 400);
+  }
 
   const params = new URLSearchParams();
-  params.set("productId", resolvedId);
+  params.set("productId", productId);
   if (input.variant) params.set("variant", input.variant);
   if (input.potType) params.set("potType", input.potType);
 

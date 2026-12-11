@@ -11,6 +11,8 @@ export const API_BASE_URL = (
   "http://localhost:5000"
 ).replace(/\/+$/, "");
 
+export const PRODUCTION_API_BASE_URL = "https://api.organicterracegarden.com";
+
 export interface BackendProduct {
   id: string;
   name: string;
@@ -96,6 +98,22 @@ export function resolveProductImage(imagePath?: string): string {
   return imagePath;
 }
 
+/** Returns the bounded URLs to try for a product image. */
+export function getProductImageSources(imagePath?: string): string[] {
+  if (!imagePath?.trim()) return [];
+  const trimmed = imagePath.trim();
+  const resolved = resolveProductImage(trimmed);
+  const sources = [resolved];
+
+  if (trimmed.startsWith("/uploads/products/") || trimmed.startsWith("uploads/products/")) {
+    const relativePath = trimmed.startsWith("/") ? trimmed : "/" + trimmed;
+    sources.push(PRODUCTION_API_BASE_URL + relativePath);
+  } else if (resolved.startsWith(API_BASE_URL + "/uploads/products/")) {
+    const relativePath = resolved.slice(API_BASE_URL.length);
+    sources.push(PRODUCTION_API_BASE_URL + relativePath);
+  }
+  return [...new Set(sources)];
+}
 /**
  * Fetches all products from the Kanchan Backend API (GET /api/products).
  */
