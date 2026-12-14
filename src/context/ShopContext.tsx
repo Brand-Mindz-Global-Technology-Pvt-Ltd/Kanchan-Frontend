@@ -670,7 +670,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       ? cartSummary.itemCount
       : cartItems.reduce((sum, item) => sum + item.quantity, 0);
 
-  const freeShippingThreshold = cartSummary?.freeShippingThreshold ?? 799;
+  const freeShippingThreshold = cartSummary?.freeShippingThreshold ?? 0;
   const deliveryFee =
     cartSummary !== null
       ? cartSummary.deliveryFee
@@ -683,12 +683,9 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       : cartItems.length === 0
       ? 0
       : null;
-  const isFreeShipping = cartSummary?.isFreeShipping ?? false;
-  const remainingForFree = Math.max(0, freeShippingThreshold - subtotal);
-  const shippingProgressPct = Math.min(
-    100,
-    Math.round((subtotal / freeShippingThreshold) * 100)
-  );
+  const isFreeShipping = cartSummary?.isFreeShipping ?? true;
+  const remainingForFree = 0;
+  const shippingProgressPct = 100;
 
   const openBag = () => setIsBagOpen(true);
   const closeBag = () => setIsBagOpen(false);

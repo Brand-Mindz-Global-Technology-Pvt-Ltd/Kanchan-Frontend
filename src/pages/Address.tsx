@@ -37,7 +37,6 @@ export default function Address() {
     totalSavings: contextTotalSavings,
     deliveryFee: contextDeliveryFee,
     totalPayable: contextTotalPayable,
-    freeShippingThreshold: contextThreshold,
     isCartLoading,
     isCartMutating,
   } = useShop();
@@ -146,7 +145,6 @@ export default function Address() {
   const totalSavings = checkoutSummary?.totalSavings ?? contextTotalSavings;
   const deliveryCost = checkoutSummary ? checkoutSummary.deliveryFee : contextDeliveryFee;
   const totalPayable = checkoutSummary ? checkoutSummary.totalPayable : contextTotalPayable;
-  const freeShippingThreshold = checkoutSummary?.freeShippingThreshold ?? contextThreshold;
   const isPricingPending =
     isCartLoading ||
     isCartMutating ||
@@ -916,9 +914,9 @@ export default function Address() {
                   </div>
                 )}
 
-                {cartItems.length > 0 && !isPricingPending && deliveryCost !== null && deliveryCost > 0 && (
+                {cartItems.length > 0 && !isPricingPending && deliveryCost !== null && (
                   <p className="text-[11px] text-[#718073]">
-                    Add ₹{Math.max(0, freeShippingThreshold - subtotal).toLocaleString("en-IN")} more for free delivery (₹{freeShippingThreshold}+).
+                    Free delivery on every order.
                   </p>
                 )}
               </div>

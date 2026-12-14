@@ -96,10 +96,10 @@ export default function ShippingPolicyContent() {
               </h2>
               <div className="mt-3.5 space-y-3 text-[14.5px] leading-[1.75] text-[#344238] sm:text-[15px]">
                 <p>
-                  We believe in transparent pricing. Applicable shipping charges will be displayed during checkout before payment confirmation.
+                  Shipping is free on every order, with no minimum purchase requirement. The checkout total includes zero delivery charges.
                 </p>
                 <p>
-                  Complimentary shipping may be available on eligible orders, subject to promotional offers, order value and delivery location.
+                  Free delivery applies to all orders regardless of order value or delivery location, subject to our serviceable-area coverage.
                 </p>
               </div>
             </article>

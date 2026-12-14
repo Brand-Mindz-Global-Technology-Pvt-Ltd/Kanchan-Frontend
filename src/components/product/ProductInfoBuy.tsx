@@ -178,7 +178,7 @@ export default function ProductInfoBuy({
             <strong className="font-semibold text-[#B91C1C]">Currently Out of Stock &ndash; Restocking soon</strong>
           ) : (
             <>
-              <strong className="font-semibold text-[#06452E]">In Stock</strong> &ndash; Ordered today, arrives in 2 to 3 days (Free delivery above ₹799)
+              <strong className="font-semibold text-[#06452E]">In Stock</strong> &ndash; Ordered today, arrives in 2 to 3 days with FREE delivery
             </>
           )}
         </span>

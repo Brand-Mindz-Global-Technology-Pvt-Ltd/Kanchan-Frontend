@@ -14,14 +14,12 @@ export default function CartOrderSummary({
   totalSavings,
   deliveryFee: propDeliveryFee,
   totalPayable: propTotalPayable,
-  freeShippingThreshold: propThreshold,
 }: CartOrderSummaryProps) {
   const {
     cartItems,
     totalCount,
     deliveryFee: contextDeliveryFee,
     totalPayable: contextTotalPayable,
-    freeShippingThreshold: contextThreshold,
     isCartLoading,
     isCartMutating,
   } = useShop();
@@ -30,7 +28,6 @@ export default function CartOrderSummary({
     propDeliveryFee !== undefined ? propDeliveryFee : contextDeliveryFee;
   const totalPayable =
     propTotalPayable !== undefined ? propTotalPayable : contextTotalPayable;
-  const freeShippingThreshold = propThreshold ?? contextThreshold;
   const itemCount = totalCount;
   const isPricingPending = isCartLoading || isCartMutating || deliveryFee === null || totalPayable === null;
   const isCheckoutBlocked = cartItems.length === 0 || isPricingPending;
@@ -96,11 +93,8 @@ export default function CartOrderSummary({
                 : `₹${deliveryFee.toLocaleString("en-IN")}`}
             </span>
           </div>
-
-          {cartItems.length > 0 && !isCartMutating && deliveryFee !== null && deliveryFee > 0 && (
-            <p className="text-[10.5px] text-[#718073]">
-              Add ₹{Math.max(0, freeShippingThreshold - subtotal).toLocaleString("en-IN")} more for free delivery (₹{freeShippingThreshold}+).
-            </p>
+          {cartItems.length > 0 && !isCartMutating && deliveryFee !== null && (
+            <p className="text-[10.5px] text-[#718073]">Free delivery on every order.</p>
           )}
         </div>
 

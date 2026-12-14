@@ -89,10 +89,8 @@ export default function AddToBagDrawer({
 
   const totalItemsCount = items.reduce((sum, item) => sum + item.quantity, 0);
   const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
-  const freeShippingThreshold = 799;
-  const isFreeShipping = subtotal >= freeShippingThreshold;
-  const remainingForFreeShipping = Math.max(0, freeShippingThreshold - subtotal);
-  const shippingProgressPct = Math.min(100, Math.round((subtotal / freeShippingThreshold) * 100));
+  const isFreeShipping = true;
+  const shippingProgressPct = 100;
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center">
@@ -164,7 +162,7 @@ export default function AddToBagDrawer({
               </span>
             ) : (
               <span>
-                Add <strong className="font-bold text-[#06452E]">₹{remainingForFreeShipping}</strong> more to unlock <strong>FREE Shipping</strong>!
+                Free delivery is included with every order.
               </span>
             )}
             <span className="font-bold text-[#06452E]">{shippingProgressPct}%</span>
@@ -289,7 +287,7 @@ export default function AddToBagDrawer({
               </span>
             </div>
             <p className="mt-0.5 text-[11px] text-[#718073]">
-              Taxes included. Standard shipping calculated at checkout.
+              Taxes included. Free shipping on every order.
             </p>
           </div>
 

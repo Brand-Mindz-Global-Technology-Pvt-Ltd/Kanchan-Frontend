@@ -135,7 +135,6 @@ export default function Payment() {
     totalSavings: contextTotalSavings,
     deliveryFee: contextDeliveryFee,
     totalPayable: contextTotalPayable,
-    freeShippingThreshold: contextThreshold,
     clearCart,
     reloadCart,
     navigateTo,
@@ -371,8 +370,6 @@ export default function Payment() {
     : checkoutSummary
     ? checkoutSummary.totalPayable
     : contextTotalPayable;
-  const freeShippingThreshold =
-    checkoutSummary?.freeShippingThreshold ?? contextThreshold;
 
   // Format delivery address for display
   const currentDeliveryAddress: DeliveryAddressSummary | null = activeAddress
@@ -946,10 +943,9 @@ export default function Payment() {
                   !placedOrder &&
                   !isCartMutating &&
                   !isLoadingSummary &&
-                  deliveryCost !== null &&
-                  deliveryCost > 0 && (
+                  deliveryCost !== null && (
                     <p className="text-[10.5px] text-[#718073]">
-                      Add ₹{Math.max(0, freeShippingThreshold - subtotal).toLocaleString("en-IN")} more for free delivery (₹{freeShippingThreshold}+).
+                      Free delivery on every order.
                     </p>
                   )}
               </div>
