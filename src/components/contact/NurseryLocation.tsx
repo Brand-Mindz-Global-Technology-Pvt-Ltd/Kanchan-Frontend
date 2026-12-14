@@ -8,9 +8,10 @@ export default function NurseryLocation() {
   return (
     <section
       ref={sectionRef}
-      className="relative isolate w-full overflow-hidden font-body-copy"
+      className="nursery-location-section relative isolate w-full overflow-hidden font-body-copy"
       style={{ backgroundColor: "#FCFAF4" }}
     >
+      <style>{`.nursery-location-section .kanchan-custom-marker > div > div:first-child { display: none !important; }`}</style>
       <ContactEdgeLeaves />
       <div className="relative z-10 mx-auto max-w-[1100px] px-6 py-9 sm:px-8 sm:py-10">
         {/* Centered Heading Group */}
@@ -125,7 +126,7 @@ export default function NurseryLocation() {
                     lineHeight: 1.4,
                   }}
                 >
-                  Chennai, Perambur, Tamil Nadu
+                  125–Greenery Street, Bangalore, Karnataka 560001
                 </span>
               </div>
             </div>

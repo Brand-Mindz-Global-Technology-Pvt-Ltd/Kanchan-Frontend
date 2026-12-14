@@ -76,11 +76,11 @@ export default function ContactChannels() {
               </div>
               <div className="cu-sans" style={{ fontSize: 15, fontWeight: 700, color: "#143826", marginBottom: 8 }}>Visit Us</div>
               <div className="cu-sans" style={{ fontSize: 12, color: "#587060", lineHeight: 1.55 }}>
-                Chennai,<br />Perambur, Chennai
+                125–Greenery Street,<br />Bangalore, Karnataka 560001
               </div>
             </div>
             <a
-              href="https://maps.google.com"
+              href="https://www.google.com/maps/search/?api=1&query=125%20Greenery%20Street%2C%20Bangalore%2C%20Karnataka%20560001"
               target="_blank"
               rel="noopener noreferrer"
               className="cu-sans"

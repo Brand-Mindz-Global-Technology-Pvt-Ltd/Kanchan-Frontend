@@ -87,6 +87,15 @@ function mapBackendProductToCatalogItem(p: BackendProduct): PlantCatalogItem {
   };
 }
 
+const PRICE_RANGE_OPTIONS = [
+  { id: "under-100", label: "Under ₹100", min: 0, max: 100 },
+  { id: "100-499", label: "₹100 – ₹499", min: 100, max: 500 },
+  { id: "500-999", label: "₹500 – ₹999", min: 500, max: 1000 },
+  { id: "1000-1499", label: "₹1,000 – ₹1,499", min: 1000, max: 1500 },
+  { id: "1500-2499", label: "₹1,500 – ₹2,499", min: 1500, max: 2500 },
+  { id: "2500-plus", label: "₹2,500 & Above", min: 2500, max: null },
+] as const;
+
 const categoryFilters = [
   { id: "all", label: "All Plants" },
   ...HOME_CATEGORIES.map((cat) => ({
@@ -173,9 +182,11 @@ export default function Plants() {
   const [selectedCategory, setSelectedCategory] = useState<string>(() =>
     getInitialCategoryFromUrl()
   );
-  const [maxPrice, setMaxPrice] = useState<number>(2500);
+  const [selectedPriceRanges, setSelectedPriceRanges] = useState<string[]>([]);
   const [isFilterOpen, setIsFilterOpen] = useState<boolean>(true);
   const isMountedRef = useRef<boolean>(true);
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const PRODUCTS_PER_PAGE = 8;
 
   const updateSelectedCategory = useCallback((nextCategoryId: string) => {
     setSelectedCategory(nextCategoryId);
@@ -235,7 +246,7 @@ export default function Plants() {
   }, [loadProducts]);
 
   useScrollReveal(
-    `${selectedCategory}|${maxPrice}|${catalog.length}|${isLoading}|${error || ""}`
+    `${selectedCategory}|${selectedPriceRanges.join(",")}|${catalog.length}|${isLoading}|${error || ""}`
   );
 
   const filteredProducts = useMemo(() => {
@@ -244,21 +255,39 @@ export default function Plants() {
       if (!matchesCategoryFilter(item, selectedCategory)) {
         return false;
       }
-      // Price range slider filter (when maxPrice < 2500, apply filter; 2500 represents ₹2,500+)
-      if (maxPrice < 2500 && item.priceNumeric > maxPrice) {
-        return false;
+      if (selectedPriceRanges.length > 0) {
+        const matchesSelectedRange = selectedPriceRanges.some((rangeId) => {
+          const range = PRICE_RANGE_OPTIONS.find((option) => option.id === rangeId);
+          if (!range) return false;
+          return item.priceNumeric >= range.min && (range.max === null || item.priceNumeric < range.max);
+        });
+        if (!matchesSelectedRange) return false;
       }
       return true;
     });
-  }, [catalog, selectedCategory, maxPrice]);
+  }, [catalog, selectedCategory, selectedPriceRanges]);
 
+  const totalPages = Math.ceil(filteredProducts.length / PRODUCTS_PER_PAGE);
+  const effectivePage = totalPages > 0 ? Math.min(currentPage, totalPages) : 1;
+  const paginatedProducts = useMemo(() => {
+    const startIndex = (effectivePage - 1) * PRODUCTS_PER_PAGE;
+    return filteredProducts.slice(startIndex, startIndex + PRODUCTS_PER_PAGE);
+  }, [effectivePage, filteredProducts]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [selectedCategory, selectedPriceRanges]);
+
+  useEffect(() => {
+    setCurrentPage((page) => (totalPages > 0 ? Math.min(page, totalPages) : 1));
+  }, [totalPages]);
   const activeFiltersCount =
     (selectedCategory !== "all" ? 1 : 0) +
-    (maxPrice < 2500 ? 1 : 0);
+    (selectedPriceRanges.length > 0 ? 1 : 0);
 
   const resetFilters = () => {
     updateSelectedCategory("all");
-    setMaxPrice(2500);
+    setSelectedPriceRanges([]);
   };
 
   // Reusable Filter Sidebar Content matching Figma reference exactly
@@ -344,96 +373,32 @@ export default function Plants() {
       </div>
 
       {/* SECTION 2: PRICE RANGE */}
-      <div className="pt-1">
-        <div className="mb-2.5 flex items-center justify-between">
-          <h4 className="text-[11px] font-bold uppercase tracking-wider text-[#4D6354]">
-            PRICE RANGE
-          </h4>
-          <span className="text-[12px] font-bold text-[#18382B]">
-            ₹499 – ₹{maxPrice.toLocaleString("en-IN")}
-          </span>
+      <div className="border-b border-[#F0F3EC] pb-5 pt-1">
+        <div className="mb-3 flex items-center justify-between">
+          <h4 className="text-[11px] font-bold uppercase tracking-wider text-[#4D6354]">PRICE RANGE</h4>
+          {selectedPriceRanges.length > 0 && (
+            <button type="button" onClick={() => setSelectedPriceRanges([])} className="text-[11px] font-semibold text-[#06452E] hover:underline">
+              Clear Filters
+            </button>
+          )}
         </div>
-        <input
-          type="range"
-          min="499"
-          max="2500"
-          step="50"
-          value={maxPrice}
-          onChange={(e) => setMaxPrice(Number(e.target.value))}
-          className="h-1.5 w-full cursor-pointer appearance-none rounded-lg bg-[#E2E8DC] accent-[#06452E]"
-        />
-        <div className="mt-2 flex items-center justify-between text-[10.5px] font-medium text-[#7A8C80]">
-          <span>Under ₹499</span>
-          <span>₹1,000</span>
-          <span>₹2,500+</span>
+        <div className="space-y-3">
+          {PRICE_RANGE_OPTIONS.map((range) => {
+            const isSelected = selectedPriceRanges.includes(range.id);
+            return (
+              <label key={range.id} className="flex cursor-pointer items-center gap-2.5 text-[13px] text-[#4D6354]">
+                <input
+                  type="checkbox"
+                  checked={isSelected}
+                  onChange={() => setSelectedPriceRanges((current) => isSelected ? current.filter((id) => id !== range.id) : [...current, range.id])}
+                  className="h-4 w-4 cursor-pointer accent-[#06452E]"
+                />
+                <span className={isSelected ? "font-semibold text-[#18382B]" : ""}>{range.label}</span>
+              </label>
+            );
+          })}
         </div>
       </div>
-
-
-    </div>
-  );
-
-  // Styled White Rounded Product Summary Bar
-  const renderSummaryBar = (extraClasses = "") => (
-    <div
-      className={`flex flex-wrap items-center justify-between gap-3 rounded-[18px] border-0 bg-white px-4 py-2.5 shadow-[0_2px_12px_rgba(20,56,38,0.05)] outline-none sm:px-5 sm:py-3 ${extraClasses}`}
-    >
-      <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
-        <span className="text-[13px] font-semibold text-[#18382B]">
-          {isLoading
-            ? "Loading plants..."
-            : error
-            ? "Unable to load plants"
-            : `Showing ${filteredProducts.length} of ${catalog.length} plants`}
-        </span>
-
-        {/* Active Filter Chips with Individual ✕ Removal */}
-        {selectedCategory !== "all" && (
-          <button
-            type="button"
-            onClick={() => updateSelectedCategory("all")}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border-0 bg-[#F4F7F2] px-2.5 py-1 text-[11.5px] font-medium text-[#18382B] transition hover:bg-[#EAEFE7]"
-            title="Remove category filter"
-          >
-            <span>
-              {categoryFilters.find((c) => c.id === selectedCategory)?.label}
-            </span>
-            <span
-              className="text-[13px] leading-none text-[#5E7163] hover:text-[#18382B]"
-              aria-hidden="true"
-            >
-              ✕
-            </span>
-          </button>
-        )}
-
-        {maxPrice < 2500 && (
-          <button
-            type="button"
-            onClick={() => setMaxPrice(2500)}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border-0 bg-[#F4F7F2] px-2.5 py-1 text-[11.5px] font-medium text-[#18382B] transition hover:bg-[#EAEFE7]"
-            title="Reset price range"
-          >
-            <span>Under ₹{maxPrice.toLocaleString("en-IN")}</span>
-            <span
-              className="text-[13px] leading-none text-[#5E7163] hover:text-[#18382B]"
-              aria-hidden="true"
-            >
-              ✕
-            </span>
-          </button>
-        )}
-      </div>
-
-      {activeFiltersCount > 0 && (
-        <button
-          type="button"
-          onClick={resetFilters}
-          className="cursor-pointer text-[12px] font-semibold text-[#06452E] hover:underline"
-        >
-          Clear all
-        </button>
-      )}
     </div>
   );
 
@@ -684,7 +649,7 @@ export default function Plants() {
           </div>
 
           {/* Left-Aligned Filters Control Row (NO horizontal divider line) */}
-          <div data-scroll-reveal="fade-up" data-stagger="1" className="mb-6 flex flex-wrap items-center gap-3 sm:mb-8 sm:gap-4">
+          <div data-scroll-reveal="fade-up" data-stagger="1" className="mb-6 flex flex-wrap items-center gap-3 sm:mb-8 sm:gap-4 md:hidden">
             {/* Filters Button with Visually Obvious Active State */}
             <button
               type="button"
@@ -719,9 +684,6 @@ export default function Plants() {
                 </span>
               )}
             </button>
-
-            {/* When sidebar is closed: Summary bar is placed beside Filters button (at red arrow marked position) */}
-            {!isFilterOpen && renderSummaryBar("w-full sm:w-auto flex-1 min-w-0")}
           </div>
 
           {/* ── Main Two-Column Layout Container ── */}
@@ -742,11 +704,7 @@ export default function Plants() {
             )}
 
             {/* Right Column: Top Summary Bar (when sidebar open) + Product Grid */}
-            <div className="plants-content-wrapper min-w-0">
-              {/* When sidebar is open: Summary bar is aligned above the product grid on the right */}
-              {isFilterOpen && renderSummaryBar("mb-6 w-full")}
-
-              {/* Product Grid / States */}
+            <div className="plants-content-wrapper min-w-0">{/* Product Grid / States */}
               {isLoading ? (
                 <div
                   role="status"
@@ -848,8 +806,9 @@ export default function Plants() {
                   </button>
                 </div>
               ) : (
+                <>
                 <div className="plants-product-grid w-full">
-                  {filteredProducts.map((product, idx) => (
+                  {paginatedProducts.map((product, idx) => (
                     <div
                       key={product.id}
                       data-scroll-reveal="fade-up"
@@ -860,6 +819,22 @@ export default function Plants() {
                     </div>
                   ))}
                 </div>
+                {totalPages > 1 && (
+                  <nav className="mt-7 flex items-center justify-center gap-2" aria-label="Plant catalog pagination">
+                    <button type="button" onClick={() => setCurrentPage((page) => Math.max(1, page - 1))} disabled={effectivePage === 1} aria-label="Previous page" className="flex h-9 w-9 items-center justify-center rounded-full border border-[#D0DEC4] bg-white text-[#06452E] transition hover:bg-[#F0F5EB] disabled:cursor-not-allowed disabled:opacity-40">
+                      <span aria-hidden="true">‹</span>
+                    </button>
+                    {Array.from({ length: totalPages }, (_, index) => index + 1).map((page) => (
+                      <button key={page} type="button" onClick={() => setCurrentPage(page)} aria-current={effectivePage === page ? "page" : undefined} className={`flex h-9 min-w-9 items-center justify-center rounded-full px-2 text-[13px] font-semibold transition ${effectivePage === page ? "bg-[#06452E] text-white" : "border border-[#D0DEC4] bg-white text-[#06452E] hover:bg-[#F0F5EB]"}`}>
+                        {page}
+                      </button>
+                    ))}
+                    <button type="button" onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))} disabled={effectivePage === totalPages} aria-label="Next page" className="flex h-9 w-9 items-center justify-center rounded-full border border-[#D0DEC4] bg-white text-[#06452E] transition hover:bg-[#F0F5EB] disabled:cursor-not-allowed disabled:opacity-40">
+                      <span aria-hidden="true">›</span>
+                    </button>
+                  </nav>
+                )}
+                </>
               )}
             </div>
           </div>

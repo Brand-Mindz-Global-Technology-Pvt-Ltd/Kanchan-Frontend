@@ -147,7 +147,7 @@ export default function Footer() {
               }}
             >
               {[
-                { name: "Contact Us", href: "/contact" },
+                { name: "Terms & Conditions", href: "/terms-conditions" },
                 { name: "Shipping Information", href: "#shipping" },
                 { name: "Returns Policy", href: "#returns" },
               ].map((item) => (
@@ -260,7 +260,7 @@ export default function Footer() {
         {/* Bottom row — seamless, no top divider */}
         <div className="footer-bottom" style={{ marginTop: "36px" }}>
           <span style={{ fontSize: "12px", color: "#4B584D" }}>
-            Copyright © 2026All rights reserved.Made with ❤ by Brand Mindz
+            Copyright © 2026All rights reserved.Made with ❤ by <a href="https://brandmindz.com/" target="_blank" rel="noopener noreferrer" style={{ color: "inherit", font: "inherit", textDecoration: "none" }}>Brand Mindz</a>
             .
           </span>
           <div style={{ display: "flex", alignItems: "center", gap: "24px" }}>
