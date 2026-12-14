@@ -1,5 +1,6 @@
 export const CUSTOMER_TOKEN_KEY = "kanchan_customer_token";
 export const CUSTOMER_USER_KEY = "kanchan_customer_user";
+export const GOOGLE_AUTH_TIMEOUT_MS = 15_000;
 
 // Use environment variable if provided, fallback to standard backend port 5000
 export const API_BASE_URL = (
@@ -41,11 +42,62 @@ export interface AuthResponseData {
 
 export class AuthError extends Error {
   status?: number;
-  constructor(message: string, status?: number) {
+  code?: string;
+  retryAfterSeconds?: number;
+  remainingAttempts?: number;
+  constructor(
+    message: string,
+    status?: number,
+    meta?: {
+      code?: string;
+      retryAfterSeconds?: number;
+      remainingAttempts?: number;
+    }
+  ) {
     super(message);
     this.name = "AuthError";
     this.status = status;
+    this.code = meta?.code;
+    this.retryAfterSeconds = meta?.retryAfterSeconds;
+    this.remainingAttempts = meta?.remainingAttempts;
   }
+}
+
+export interface OtpRequestMetadata {
+  expiresAt: string;
+  resendAvailableAt: string;
+  expiresInSeconds: number;
+  resendCooldownSeconds: number;
+}
+
+export interface RegistrationOtpResponse extends OtpRequestMetadata {
+  email: string;
+}
+
+export interface VerifyRegistrationOtpInput {
+  email: string;
+  otp: string;
+}
+
+export interface RequestPasswordResetOtpInput {
+  email: string;
+}
+
+export interface VerifyPasswordResetOtpInput {
+  email: string;
+  otp: string;
+}
+
+export interface VerifiedResetSession {
+  resetToken: string;
+  expiresAt: string;
+}
+
+export interface ResetPasswordWithOtpInput {
+  email: string;
+  resetToken: string;
+  newPassword: string;
+  confirmNewPassword: string;
 }
 
 /**
@@ -129,40 +181,133 @@ export function clearCustomerSession(): void {
   }
 }
 
-/**
- * Connects to POST /api/auth/register on Kanchan Backend.
- */
-export async function registerCustomerApi(
-  input: RegisterCustomerInput
-): Promise<SafeCustomer> {
+async function postAuthJson<T>(
+  endpoint: string,
+  payload: unknown,
+  fallbackError: string
+): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`${API_BASE_URL}/api/auth/register`, {
+    response = await fetch(`${API_BASE_URL}${endpoint}`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
+        Accept: "application/json",
       },
-      body: JSON.stringify(input),
+      body: JSON.stringify(payload),
     });
   } catch (netErr: unknown) {
     const msg =
       netErr instanceof Error
         ? netErr.message
         : "Failed to connect to authentication server";
-    throw new AuthError(msg, 0);
+    throw new AuthError(msg, 0, { code: "NETWORK_ERROR" });
   }
 
   const data = await response.json().catch(() => null);
   if (!response.ok || !data?.success) {
-    let errorMsg =
-      data?.error || `Registration failed with status ${response.status}`;
-    if (errorMsg.includes("EMAIL_ALREADY_EXISTS")) {
+    let errorMsg = data?.error || `${fallbackError} (HTTP ${response.status})`;
+    if (typeof errorMsg === "string" && errorMsg.includes("EMAIL_ALREADY_EXISTS")) {
       errorMsg = errorMsg.replace(/^EMAIL_ALREADY_EXISTS:\s*/i, "");
     }
-    throw new AuthError(errorMsg, response.status);
+    const headerRetry = Number(response.headers.get("Retry-After"));
+    const retryAfterSeconds =
+      typeof data?.retryAfterSeconds === "number"
+        ? data.retryAfterSeconds
+        : Number.isFinite(headerRetry) && headerRetry > 0
+        ? headerRetry
+        : undefined;
+    const remainingAttempts =
+      typeof data?.remainingAttempts === "number"
+        ? data.remainingAttempts
+        : undefined;
+
+    throw new AuthError(errorMsg, response.status, {
+      code: typeof data?.code === "string" ? data.code : undefined,
+      retryAfterSeconds,
+      remainingAttempts,
+    });
   }
 
-  return data.data;
+  return data.data as T;
+}
+
+/**
+ * Requests a 6-digit registration verification OTP (POST /api/auth/register/request-otp).
+ */
+export async function requestRegistrationOtpApi(
+  input: RegisterCustomerInput
+): Promise<RegistrationOtpResponse> {
+  return postAuthJson<RegistrationOtpResponse>(
+    "/api/auth/register/request-otp",
+    input,
+    "Failed to send registration verification code"
+  );
+}
+
+/**
+ * Verifies the registration Email OTP and creates the customer account (POST /api/auth/register/verify-otp).
+ */
+export async function verifyRegistrationOtpApi(
+  input: VerifyRegistrationOtpInput
+): Promise<AuthResponseData> {
+  return postAuthJson<AuthResponseData>(
+    "/api/auth/register/verify-otp",
+    input,
+    "Email verification failed"
+  );
+}
+
+/**
+ * Requests a 6-digit forgot-password OTP (POST /api/auth/forgot-password/request-otp).
+ */
+export async function requestPasswordResetOtpApi(
+  input: RequestPasswordResetOtpInput
+): Promise<OtpRequestMetadata> {
+  return postAuthJson<OtpRequestMetadata>(
+    "/api/auth/forgot-password/request-otp",
+    input,
+    "Failed to send password reset code"
+  );
+}
+
+/**
+ * Verifies the forgot-password OTP and returns a short-lived reset authorization token.
+ */
+export async function verifyPasswordResetOtpApi(
+  input: VerifyPasswordResetOtpInput
+): Promise<VerifiedResetSession> {
+  return postAuthJson<VerifiedResetSession>(
+    "/api/auth/forgot-password/verify-otp",
+    input,
+    "Failed to verify reset code"
+  );
+}
+
+/**
+ * Completes password reset using the verified reset authorization token.
+ */
+export async function resetPasswordWithOtpApi(
+  input: ResetPasswordWithOtpInput
+): Promise<void> {
+  await postAuthJson<unknown>(
+    "/api/auth/forgot-password/reset",
+    input,
+    "Failed to reset password"
+  );
+}
+
+/**
+ * Connects to POST /api/auth/register on Kanchan Backend.
+ */
+export async function registerCustomerApi(
+  input: RegisterCustomerInput
+): Promise<SafeCustomer> {
+  return postAuthJson<SafeCustomer>(
+    "/api/auth/register",
+    input,
+    "Registration failed"
+  );
 }
 
 /**
@@ -215,7 +360,10 @@ export async function googleAuthCustomerApi(
     );
   }
 
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), GOOGLE_AUTH_TIMEOUT_MS);
   let response: Response;
+  let data: any;
   try {
     response = await fetch(`${API_BASE_URL}/api/auth/google`, {
       method: "POST",
@@ -223,16 +371,26 @@ export async function googleAuthCustomerApi(
         "Content-Type": "application/json",
       },
       body: JSON.stringify({ credential: cleanCredential }),
+      signal: controller.signal,
     });
+    data = await response.json().catch(() => null);
   } catch (netErr: unknown) {
+    if (netErr instanceof DOMException && netErr.name === "AbortError") {
+      throw new AuthError(
+        "Google sign-in timed out. Please try again.",
+        408,
+        { code: "GOOGLE_AUTH_TIMEOUT" }
+      );
+    }
     const msg =
       netErr instanceof Error
         ? netErr.message
         : "Failed to connect to authentication server";
     throw new AuthError(msg, 0);
+  } finally {
+    clearTimeout(timeoutId);
   }
 
-  const data = await response.json().catch(() => null);
   if (
     !response.ok ||
     !data?.success ||

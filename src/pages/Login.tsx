@@ -11,13 +11,77 @@ import {
 } from "../components/auth/LoginComponents";
 import BotanicalLeaf from "../components/about/BotanicalLeaf";
 import {
+  AuthError,
   loginCustomerApi,
   logoutCustomerApi,
   validateSessionApi,
+  requestPasswordResetOtpApi,
+  verifyPasswordResetOtpApi,
+  resetPasswordWithOtpApi,
   setCustomerSession,
   getStoredCustomer,
   type SafeCustomer,
 } from "../services/customerAuth";
+
+const FORGOT_PASSWORD_STORAGE_KEY = "kanchan_forgot_password_flow";
+
+interface StoredForgotPasswordFlow {
+  email: string;
+  expiresAt?: string;
+  resendAvailableAt?: string;
+  resetToken?: string;
+  resetExpiresAt?: string;
+}
+
+function loadForgotPasswordFlow(): StoredForgotPasswordFlow | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = sessionStorage.getItem(FORGOT_PASSWORD_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as StoredForgotPasswordFlow;
+    if (!parsed || typeof parsed.email !== "string") return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function saveForgotPasswordFlow(data: StoredForgotPasswordFlow): void {
+  if (typeof window === "undefined") return;
+  try {
+    sessionStorage.setItem(FORGOT_PASSWORD_STORAGE_KEY, JSON.stringify(data));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function clearForgotPasswordFlow(): void {
+  if (typeof window === "undefined") return;
+  try {
+    sessionStorage.removeItem(FORGOT_PASSWORD_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+function getQueryEmailParam(): string {
+  if (typeof window === "undefined") return "";
+  const val = new URLSearchParams(window.location.search).get("email")?.trim() || "";
+  return val.toLowerCase();
+}
+
+function computeRemainingSeconds(isoDate: string | null | undefined): number {
+  if (!isoDate) return 0;
+  const ms = new Date(isoDate).getTime() - Date.now();
+  return ms > 0 ? Math.ceil(ms / 1000) : 0;
+}
+
+function formatCountdown(totalSeconds: number): string {
+  const safe = Math.max(0, totalSeconds);
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
 
 // Benefit cards rendered dynamically via .map()
 const benefitCards: BenefitCardData[] = [
@@ -558,17 +622,63 @@ const forgotPasswordBenefitCards: BenefitCardData[] = [
 ];
 
 export function ForgotPassword() {
-  const [email, setEmail] = useState("");
-  const [submittedFeedback, setSubmittedFeedback] = useState(false);
+  const [email, setEmail] = useState(
+    () => getQueryEmailParam() || loadForgotPasswordFlow()?.email || ""
+  );
+  const [isLoading, setIsLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [submittedFeedback, setSubmittedFeedback] = useState<string | null>(null);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [googleError, setGoogleError] = useState<string | null>(null);
   const [googleSuccess, setGoogleSuccess] = useState<string | null>(null);
 
-  const handleSubmit = (e: FormEvent) => {
+  const isAnyLoading = isLoading || isGoogleLoading;
+
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    setSubmittedFeedback(true);
-    window.history.pushState({}, "", "/reset-password");
-    window.dispatchEvent(new PopStateEvent("popstate"));
+    if (isAnyLoading) return;
+
+    setErrorMessage(null);
+    setGoogleError(null);
+    setSubmittedFeedback(null);
+
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setErrorMessage("Please enter a valid email address.");
+      return;
+    }
+
+    try {
+      setIsLoading(true);
+      const meta = await requestPasswordResetOtpApi({ email: cleanEmail });
+
+      saveForgotPasswordFlow({
+        email: cleanEmail,
+        expiresAt: meta.expiresAt,
+        resendAvailableAt: meta.resendAvailableAt,
+      });
+
+      setSubmittedFeedback("Verification code sent! Redirecting...");
+      const nextUrl = `/reset-password?email=${encodeURIComponent(cleanEmail)}`;
+      window.history.pushState({}, "", nextUrl);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (err: unknown) {
+      if (err instanceof AuthError && err.retryAfterSeconds) {
+        saveForgotPasswordFlow({
+          email: cleanEmail,
+          expiresAt: loadForgotPasswordFlow()?.expiresAt,
+          resendAvailableAt: new Date(
+            Date.now() + err.retryAfterSeconds * 1000
+          ).toISOString(),
+        });
+      }
+      const msg =
+        err instanceof Error ? err.message : "Failed to send verification code.";
+      setErrorMessage(msg);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -653,17 +763,17 @@ export function ForgotPassword() {
             </h1>
             <p className="mt-1.5 text-[12px] leading-relaxed text-[#5E7163] sm:text-[12.5px]">
               Enter the email address associated with your Kanchan Garden account,
-              and we&apos;ll send you an instant link to reset your password.
+              and we&apos;ll send you a 6-digit verification code to reset your password.
             </p>
           </div>
 
-          {/* Google Error banner */}
-          {googleError && (
+          {/* Error banner */}
+          {(errorMessage || googleError) && (
             <div
               role="alert"
               className="relative z-10 mt-3 flex items-center gap-2 rounded-[10px] border border-[#F3C7C7] bg-[#FFF5F5] px-3 py-2 text-[12px] font-semibold text-[#C62828] shadow-2xs"
             >
-              <span>{googleError}</span>
+              <span>{errorMessage || googleError}</span>
             </div>
           )}
 
@@ -677,7 +787,7 @@ export function ForgotPassword() {
                   clipRule="evenodd"
                 />
               </svg>
-              <span>{googleSuccess || "Reset link sent! Please check your inbox."}</span>
+              <span>{googleSuccess || submittedFeedback}</span>
             </div>
           )}
 
@@ -713,10 +823,21 @@ export function ForgotPassword() {
             {/* Primary CTA: Send Code */}
             <button
               type="submit"
-              className="flex h-10.5 w-full cursor-pointer items-center justify-center gap-2 rounded-[12px] bg-[#06452E] text-[14px] font-semibold text-white shadow-xs transition-all duration-200 hover:bg-[#043623] hover:shadow-md active:scale-[0.98]"
+              disabled={isAnyLoading}
+              className={`flex h-10.5 w-full items-center justify-center gap-2 rounded-[12px] text-[14px] font-semibold text-white shadow-xs transition-all duration-200 ${
+                isAnyLoading
+                  ? "bg-[#6C8576] cursor-not-allowed opacity-90"
+                  : "bg-[#06452E] cursor-pointer hover:bg-[#043623] hover:shadow-md active:scale-[0.98]"
+              }`}
             >
-              <span>Send Code</span>
-              <span aria-hidden="true">→</span>
+              {isLoading ? (
+                <span>Sending Verification Code...</span>
+              ) : (
+                <>
+                  <span>Send Code</span>
+                  <span aria-hidden="true">→</span>
+                </>
+              )}
             </button>
 
             {/* Divider: OR CONTINUE WITH */}
@@ -817,20 +938,209 @@ const resetPasswordBenefitCards: BenefitCardData[] = [
 ];
 
 export function ResetPassword() {
+  const initialFlow = loadForgotPasswordFlow();
+  const queryEmail = getQueryEmailParam();
+  const resolvedInitialEmail = queryEmail || initialFlow?.email || "";
+  const hasSavedMatchingEmail =
+    Boolean(initialFlow?.email) &&
+    initialFlow!.email.toLowerCase() === resolvedInitialEmail.toLowerCase();
+  const savedValidResetToken =
+    hasSavedMatchingEmail &&
+    initialFlow?.resetToken &&
+    computeRemainingSeconds(initialFlow?.resetExpiresAt) > 0
+      ? initialFlow.resetToken
+      : null;
+
+  const [email, setEmail] = useState(resolvedInitialEmail);
+  const [step, setStep] = useState<"verify_otp" | "new_password">(
+    savedValidResetToken ? "new_password" : "verify_otp"
+  );
   const [verificationCode, setVerificationCode] = useState("");
+  const [resetToken, setResetToken] = useState<string>(savedValidResetToken || "");
+  const [otpExpiresAt, setOtpExpiresAt] = useState<string | null>(
+    hasSavedMatchingEmail ? initialFlow?.expiresAt || null : null
+  );
+  const [resendAvailableAt, setResendAvailableAt] = useState<string | null>(
+    hasSavedMatchingEmail ? initialFlow?.resendAvailableAt || null : null
+  );
+  const [expirySecondsLeft, setExpirySecondsLeft] = useState<number>(() =>
+    computeRemainingSeconds(hasSavedMatchingEmail ? initialFlow?.expiresAt : null)
+  );
+  const [resendSecondsLeft, setResendSecondsLeft] = useState<number>(() =>
+    computeRemainingSeconds(
+      hasSavedMatchingEmail ? initialFlow?.resendAvailableAt : null
+    )
+  );
+
   const [newPassword, setNewPassword] = useState("");
   const [confirmNewPassword, setConfirmNewPassword] = useState("");
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmNewPassword, setShowConfirmNewPassword] = useState(false);
+
+  const [isLoading, setIsLoading] = useState(false);
+  const [isResending, setIsResending] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [resetSuccess, setResetSuccess] = useState(false);
 
-  const handleSubmit = (e: FormEvent) => {
+  useEffect(() => {
+    const tick = () => {
+      setExpirySecondsLeft(computeRemainingSeconds(otpExpiresAt));
+      setResendSecondsLeft(computeRemainingSeconds(resendAvailableAt));
+    };
+    tick();
+    const interval = window.setInterval(tick, 1000);
+    return () => window.clearInterval(interval);
+  }, [otpExpiresAt, resendAvailableAt]);
+
+  const handleResendCode = async () => {
+    if (isLoading || isResending || resendSecondsLeft > 0 || resetSuccess) return;
+
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setErrorMessage("Please enter a valid registered email address first.");
+      return;
+    }
+
+    setErrorMessage(null);
+    setStatusMessage(null);
+
+    try {
+      setIsResending(true);
+      const meta = await requestPasswordResetOtpApi({ email: cleanEmail });
+      setVerificationCode("");
+      setResetToken("");
+      setOtpExpiresAt(meta.expiresAt);
+      setResendAvailableAt(meta.resendAvailableAt);
+      setExpirySecondsLeft(meta.expiresInSeconds);
+      setResendSecondsLeft(meta.resendCooldownSeconds);
+      saveForgotPasswordFlow({
+        email: cleanEmail,
+        expiresAt: meta.expiresAt,
+        resendAvailableAt: meta.resendAvailableAt,
+      });
+      setStatusMessage(`A fresh 6-digit verification code was sent to ${cleanEmail}.`);
+    } catch (err: unknown) {
+      if (err instanceof AuthError && err.retryAfterSeconds) {
+        const availIso = new Date(
+          Date.now() + err.retryAfterSeconds * 1000
+        ).toISOString();
+        setResendAvailableAt(availIso);
+        setResendSecondsLeft(err.retryAfterSeconds);
+        saveForgotPasswordFlow({
+          email: cleanEmail,
+          expiresAt: otpExpiresAt || undefined,
+          resendAvailableAt: availIso,
+        });
+      }
+      const msg =
+        err instanceof Error ? err.message : "Failed to resend verification code.";
+      setErrorMessage(msg);
+    } finally {
+      setIsResending(false);
+    }
+  };
+
+  const handleVerifyOtpSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    setResetSuccess(true);
-    setTimeout(() => {
-      window.history.pushState({}, "", "/login");
-      window.dispatchEvent(new PopStateEvent("popstate"));
-    }, 2000);
+    if (isLoading || isResending || resetSuccess) return;
+
+    setErrorMessage(null);
+    setStatusMessage(null);
+
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setErrorMessage("Please enter the email address associated with your account.");
+      return;
+    }
+
+    const cleanOtp = verificationCode.trim();
+    if (!/^\d{6}$/.test(cleanOtp)) {
+      setErrorMessage("Please enter the 6-digit verification code sent to your email.");
+      return;
+    }
+
+    try {
+      setIsLoading(true);
+      const verified = await verifyPasswordResetOtpApi({
+        email: cleanEmail,
+        otp: cleanOtp,
+      });
+
+      setResetToken(verified.resetToken);
+      setStep("new_password");
+      saveForgotPasswordFlow({
+        email: cleanEmail,
+        expiresAt: otpExpiresAt || undefined,
+        resendAvailableAt: resendAvailableAt || undefined,
+        resetToken: verified.resetToken,
+        resetExpiresAt: verified.expiresAt,
+      });
+      setStatusMessage("Code verified! Please set a new password for your account.");
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : "Unable to verify code. Please try again.";
+      setErrorMessage(msg);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleResetPasswordSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (isLoading || isResending || resetSuccess) return;
+
+    setErrorMessage(null);
+    setStatusMessage(null);
+
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !resetToken) {
+      setErrorMessage("Your verification session expired. Please verify a new code.");
+      setStep("verify_otp");
+      return;
+    }
+
+    if (!newPassword || newPassword.length < 6) {
+      setErrorMessage("New password must be at least 6 characters long.");
+      return;
+    }
+
+    if (newPassword !== confirmNewPassword) {
+      setErrorMessage("New password and confirm password do not match.");
+      return;
+    }
+
+    try {
+      setIsLoading(true);
+      await resetPasswordWithOtpApi({
+        email: cleanEmail,
+        resetToken,
+        newPassword,
+        confirmNewPassword,
+      });
+
+      clearForgotPasswordFlow();
+      setResetSuccess(true);
+      setStatusMessage("Password reset successful! Redirecting to sign in...");
+      setTimeout(() => {
+        window.history.pushState({}, "", "/login");
+        window.dispatchEvent(new PopStateEvent("popstate"));
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }, 1600);
+    } catch (err: unknown) {
+      if (
+        err instanceof AuthError &&
+        (err.code === "RESET_TOKEN_INVALID" || err.code === "RESET_TOKEN_EXPIRED")
+      ) {
+        setResetToken("");
+        setStep("verify_otp");
+      }
+      const msg =
+        err instanceof Error ? err.message : "Failed to reset password.";
+      setErrorMessage(msg);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -911,16 +1221,29 @@ export function ResetPassword() {
           {/* Form Header */}
           <div className="relative z-10">
             <h1 className="font-serif-heading text-[24px] font-bold tracking-tight text-[#18382B] sm:text-[28px] lg:text-[30px]">
-              Verify &amp; Reset Password !
+              {step === "new_password"
+                ? "Create New Password !"
+                : "Verify Reset Code !"}
             </h1>
             <p className="mt-1.5 text-[12px] leading-relaxed text-[#5E7163] sm:text-[12.5px]">
-              Enter the 6-digit verification code sent to your email and create a new
-              secure password for your account.
+              {step === "new_password"
+                ? "Your email is verified. Enter and confirm your new password below."
+                : "Enter the 6-digit verification code sent to your email before creating a new password."}
             </p>
           </div>
 
+          {/* Error banner */}
+          {errorMessage && (
+            <div
+              role="alert"
+              className="relative z-10 mt-3 flex items-center gap-2 rounded-[10px] border border-[#F3C7C7] bg-[#FFF5F5] px-3 py-2 text-[12px] font-semibold text-[#C62828] shadow-2xs"
+            >
+              <span>{errorMessage}</span>
+            </div>
+          )}
+
           {/* Feedback banner */}
-          {resetSuccess && (
+          {(resetSuccess || statusMessage) && (
             <div className="relative z-10 mt-3 flex items-center gap-2 rounded-[10px] bg-[#E8F5E9] px-3 py-2 text-[12px] font-semibold text-[#1B6E32] shadow-2xs">
               <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4 shrink-0">
                 <path
@@ -929,60 +1252,172 @@ export function ResetPassword() {
                   clipRule="evenodd"
                 />
               </svg>
-              <span>Password reset successful! Redirecting to sign in...</span>
+              <span>
+                {statusMessage || "Password reset successful! Redirecting to sign in..."}
+              </span>
             </div>
           )}
 
-          {/* Form Fields: 3 fields in exact order */}
-          <form
-            onSubmit={handleSubmit}
-            className="relative z-10 mt-4 space-y-3 sm:space-y-3.5"
-          >
-            {/* 1. VERIFICATION CODE */}
-            <div>
-              <AuthInput
-                id="reset-code"
-                label="VERIFICATION CODE"
-                type="text"
-                placeholder="Enter 6-digit Code"
-                value={verificationCode}
-                onChange={(e) => setVerificationCode(e.target.value)}
-                required
-                icon={
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                    className="h-4.5 w-4.5 text-[#88998D]"
-                    aria-hidden="true"
+          {step === "verify_otp" ? (
+            <form
+              onSubmit={handleVerifyOtpSubmit}
+              className="relative z-10 mt-4 space-y-3 sm:space-y-3.5"
+            >
+              {queryEmail || initialFlow?.email ? (
+                <div className="flex items-center justify-between gap-2 rounded-[12px] border border-[#DCE7DA] bg-[#F7FAF6] px-3 py-2 text-[11.5px] text-[#355240]">
+                  <span className="truncate">
+                    Account: <strong className="text-[#06452E]">{email}</strong>
+                  </span>
+                  <a
+                    href="/forgot-password"
+                    className="shrink-0 font-semibold text-[#06452E] underline"
                   >
-                    <circle cx="7.5" cy="15.5" r="4.5" />
-                    <path d="m21 2-9.6 9.6" />
-                    <path d="m15.5 7.5 3 3" />
-                    <path d="m18.5 4.5 3 3" />
-                  </svg>
-                }
-                rightElement={
-                  <button
-                    type="button"
-                    onClick={() => alert("Verification code resent to your email.")}
-                    className="cursor-pointer rounded-[8px] border border-[#06452E]/30 bg-[#EBF4E9] px-2.5 py-1 text-[11px] font-semibold text-[#06452E] transition hover:bg-[#DEEED9] active:scale-95"
+                    Change Email
+                  </a>
+                </div>
+              ) : (
+                <AuthInput
+                  id="reset-email"
+                  label="REGISTERED EMAIL ADDRESS"
+                  type="email"
+                  placeholder="Enter Your Email Address"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                />
+              )}
+
+              <div>
+                <AuthInput
+                  id="reset-code"
+                  label="VERIFICATION CODE"
+                  type="text"
+                  placeholder="Enter 6-digit Code"
+                  value={verificationCode}
+                  onChange={(e) =>
+                    setVerificationCode(e.target.value.replace(/\D/g, "").slice(0, 6))
+                  }
+                  required
+                  icon={
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      className="h-4.5 w-4.5 text-[#88998D]"
+                      aria-hidden="true"
+                    >
+                      <circle cx="7.5" cy="15.5" r="4.5" />
+                      <path d="m21 2-9.6 9.6" />
+                      <path d="m15.5 7.5 3 3" />
+                      <path d="m18.5 4.5 3 3" />
+                    </svg>
+                  }
+                  rightElement={
+                    <button
+                      type="button"
+                      disabled={isLoading || isResending || resendSecondsLeft > 0}
+                      onClick={handleResendCode}
+                      className={`rounded-[8px] border px-2.5 py-1 text-[11px] font-semibold transition ${
+                        isLoading || isResending || resendSecondsLeft > 0
+                          ? "border-[#D5E0D5] bg-[#F4F7F2] text-[#7D9082] cursor-not-allowed"
+                          : "cursor-pointer border-[#06452E]/30 bg-[#EBF4E9] text-[#06452E] hover:bg-[#DEEED9] active:scale-95"
+                      }`}
+                    >
+                      {isResending
+                        ? "Sending..."
+                        : resendSecondsLeft > 0
+                        ? `Resend (${resendSecondsLeft}s)`
+                        : "Resend Code"}
+                    </button>
+                  }
+                />
+                <div className="mt-1 flex items-center justify-between text-[11px] text-[#5E7163]">
+                  <span>
+                    {otpExpiresAt ? (
+                      expirySecondsLeft > 0 ? (
+                        <>
+                          Code expires in{" "}
+                          <strong className="text-[#06452E]">
+                            {formatCountdown(expirySecondsLeft)}
+                          </strong>
+                        </>
+                      ) : (
+                        <span className="font-semibold text-[#C62828]">
+                          Code expired. Please request a new code.
+                        </span>
+                      )
+                    ) : (
+                      "Enter the 6-digit code sent to your email."
+                    )}
+                  </span>
+                  <a
+                    href="/forgot-password"
+                    className="font-semibold text-[#06452E] hover:underline"
                   >
-                    Resend Code
-                  </button>
-                }
-              />
-              <div className="mt-1 flex items-center justify-between text-[11px] text-[#5E7163]">
-                <span>Code expires in 01:59 minutes</span>
-                <a
-                  href="/forgot-password"
-                  className="font-semibold text-[#06452E] hover:underline"
-                >
-                  Didn&apos;t get code?
-                </a>
+                    Didn&apos;t get code?
+                  </a>
+                </div>
               </div>
-            </div>
+
+              <button
+                type="submit"
+                disabled={
+                  isLoading ||
+                  isResending ||
+                  verificationCode.length !== 6 ||
+                  (Boolean(otpExpiresAt) && expirySecondsLeft === 0)
+                }
+                className={`mt-1 flex h-10.5 w-full items-center justify-center gap-2 rounded-[12px] text-[14px] font-semibold text-white shadow-xs transition-all duration-200 ${
+                  isLoading ||
+                  isResending ||
+                  verificationCode.length !== 6 ||
+                  (Boolean(otpExpiresAt) && expirySecondsLeft === 0)
+                    ? "bg-[#6C8576] cursor-not-allowed opacity-85"
+                    : "bg-[#06452E] cursor-pointer hover:bg-[#043623] hover:shadow-md active:scale-[0.98]"
+                }`}
+              >
+                {isLoading ? (
+                  <span>Verifying Code...</span>
+                ) : (
+                  <>
+                    <span>Verify Code</span>
+                    <span aria-hidden="true">→</span>
+                  </>
+                )}
+              </button>
+
+              <p className="pt-0.5 text-center text-[12px] text-[#55695B]">
+                Back to{" "}
+                <a
+                  href="/login"
+                  className="font-bold text-[#06452E] underline underline-offset-2 transition hover:text-[#043522]"
+                >
+                  Sign in
+                </a>
+              </p>
+            </form>
+          ) : (
+            <form
+              onSubmit={handleResetPasswordSubmit}
+              className="relative z-10 mt-4 space-y-3 sm:space-y-3.5"
+            >
+              <div className="flex items-center justify-between gap-2 rounded-[12px] border border-[#CDE5D2] bg-[#EEF7EF] px-3 py-2 text-[11.5px] text-[#1B6E32]">
+                <span className="truncate font-semibold">Verified: {email}</span>
+                <button
+                  type="button"
+                  disabled={isLoading || resetSuccess}
+                  onClick={() => {
+                    setStep("verify_otp");
+                    setResetToken("");
+                    setErrorMessage(null);
+                    setStatusMessage(null);
+                  }}
+                  className="shrink-0 cursor-pointer font-semibold underline disabled:opacity-50"
+                >
+                  Use another code
+                </button>
+              </div>
 
             {/* 2. NEW PASSWORD */}
             <AuthInput
@@ -1111,10 +1546,21 @@ export function ResetPassword() {
             {/* Primary CTA: Reset Password */}
             <button
               type="submit"
-              className="mt-1 flex h-10.5 w-full cursor-pointer items-center justify-center gap-2 rounded-[12px] bg-[#06452E] text-[14px] font-semibold text-white shadow-xs transition-all duration-200 hover:bg-[#043623] hover:shadow-md active:scale-[0.98]"
+              disabled={isLoading || resetSuccess}
+              className={`mt-1 flex h-10.5 w-full items-center justify-center gap-2 rounded-[12px] text-[14px] font-semibold text-white shadow-xs transition-all duration-200 ${
+                isLoading || resetSuccess
+                  ? "bg-[#6C8576] cursor-not-allowed opacity-90"
+                  : "bg-[#06452E] cursor-pointer hover:bg-[#043623] hover:shadow-md active:scale-[0.98]"
+              }`}
             >
-              <span>Reset Password</span>
-              <span aria-hidden="true">→</span>
+              {isLoading ? (
+                <span>Updating Password...</span>
+              ) : (
+                <>
+                  <span>Reset Password</span>
+                  <span aria-hidden="true">→</span>
+                </>
+              )}
             </button>
 
             {/* Back to Sign in link */}
@@ -1147,6 +1593,7 @@ export function ResetPassword() {
               .
             </p>
           </form>
+          )}
         </div>
       </div>
     </div>

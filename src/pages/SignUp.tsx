@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, useEffect, type FormEvent } from "react";
 import regImg from "../assets/auth/reg-img.png";
 import {
   LoginBenefitCard,
@@ -9,7 +9,25 @@ import {
   type BenefitCardData,
 } from "../components/auth/LoginComponents";
 import BotanicalLeaf from "../components/about/BotanicalLeaf";
-import { registerCustomerApi, setCustomerSession } from "../services/customerAuth";
+import {
+  AuthError,
+  requestRegistrationOtpApi,
+  verifyRegistrationOtpApi,
+  setCustomerSession,
+} from "../services/customerAuth";
+
+function computeRemainingSeconds(isoDate: string | null): number {
+  if (!isoDate) return 0;
+  const ms = new Date(isoDate).getTime() - Date.now();
+  return ms > 0 ? Math.ceil(ms / 1000) : 0;
+}
+
+function formatCountdown(totalSeconds: number): string {
+  const safe = Math.max(0, totalSeconds);
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
 
 // Benefit cards rendered dynamically via .map()
 const signUpBenefitCards: BenefitCardData[] = [
@@ -39,9 +57,42 @@ export default function SignUp() {
 
   const [isLoading, setIsLoading] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+  const [isResending, setIsResending] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
-  const isAnyLoading = isLoading || isGoogleLoading;
+  const [registrationSuccess, setRegistrationSuccess] = useState(false);
+
+  // Registration Email OTP step state
+  const [step, setStep] = useState<"details" | "verify_otp">("details");
+  const [otpEmail, setOtpEmail] = useState("");
+  const [otpCode, setOtpCode] = useState("");
+  const [otpExpiresAt, setOtpExpiresAt] = useState<string | null>(null);
+  const [resendAvailableAt, setResendAvailableAt] = useState<string | null>(null);
+  const [expirySecondsLeft, setExpirySecondsLeft] = useState(0);
+  const [resendSecondsLeft, setResendSecondsLeft] = useState(0);
+
+  const isAnyLoading = isLoading || isGoogleLoading || isResending || registrationSuccess;
+
+  useEffect(() => {
+    if (step !== "verify_otp") return;
+
+    const updateTimers = () => {
+      setExpirySecondsLeft(computeRemainingSeconds(otpExpiresAt));
+      setResendSecondsLeft(computeRemainingSeconds(resendAvailableAt));
+    };
+
+    updateTimers();
+    const interval = window.setInterval(updateTimers, 1000);
+    return () => window.clearInterval(interval);
+  }, [step, otpExpiresAt, resendAvailableAt]);
+
+  const buildRegistrationPayload = () => ({
+    fullName: fullName.trim(),
+    email: email.trim().toLowerCase(),
+    password: confirmPassword,
+    confirmPassword: reEnterPassword,
+    mobileNumber: mobileNumber.trim() || undefined,
+  });
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -52,8 +103,7 @@ export default function SignUp() {
 
     // Client-side validations
     const cleanName = fullName.trim();
-    const cleanEmail = email.trim();
-    const cleanMobile = mobileNumber.trim();
+    const cleanEmail = email.trim().toLowerCase();
 
     if (!cleanName) {
       setErrorMessage("Please enter your full name");
@@ -82,27 +132,102 @@ export default function SignUp() {
 
     try {
       setIsLoading(true);
-      await registerCustomerApi({
-        fullName: cleanName,
-        email: cleanEmail,
-        password: confirmPassword,
-        confirmPassword: reEnterPassword,
-        mobileNumber: cleanMobile || undefined,
+      const otpMeta = await requestRegistrationOtpApi(buildRegistrationPayload());
+
+      setOtpEmail(otpMeta.email || cleanEmail);
+      setOtpCode("");
+      setOtpExpiresAt(otpMeta.expiresAt);
+      setResendAvailableAt(otpMeta.resendAvailableAt);
+      setExpirySecondsLeft(otpMeta.expiresInSeconds);
+      setResendSecondsLeft(otpMeta.resendCooldownSeconds);
+      setStep("verify_otp");
+      setSuccessMessage(
+        `A 6-digit verification code has been sent to ${otpMeta.email || cleanEmail}.`
+      );
+    } catch (err: unknown) {
+      if (err instanceof AuthError && err.retryAfterSeconds) {
+        const availIso = new Date(
+          Date.now() + err.retryAfterSeconds * 1000
+        ).toISOString();
+        setResendAvailableAt(availIso);
+        setResendSecondsLeft(err.retryAfterSeconds);
+      }
+      const msg =
+        err instanceof Error ? err.message : "Failed to send verification code";
+      setErrorMessage(msg);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleVerifyOtp = async (e: FormEvent) => {
+    e.preventDefault();
+    if (isAnyLoading || registrationSuccess) return;
+
+    setErrorMessage(null);
+    setSuccessMessage(null);
+
+    const cleanOtp = otpCode.trim();
+    if (!/^\d{6}$/.test(cleanOtp)) {
+      setErrorMessage("Please enter the 6-digit verification code sent to your email.");
+      return;
+    }
+
+    try {
+      setIsLoading(true);
+      const authData = await verifyRegistrationOtpApi({
+        email: otpEmail,
+        otp: cleanOtp,
       });
 
-      setSuccessMessage("Account created successfully! Redirecting to sign in...");
+      setCustomerSession(authData.token, authData.customer, true);
+      setRegistrationSuccess(true);
+      setSuccessMessage(
+        "Email verified & account created successfully! Redirecting home..."
+      );
       setTimeout(() => {
         if (typeof window !== "undefined") {
-          window.history.pushState({}, "", "/login");
+          window.history.pushState({}, "", "/");
           window.dispatchEvent(new PopStateEvent("popstate"));
           window.scrollTo({ top: 0, behavior: "smooth" });
         }
       }, 1500);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Registration failed";
+      const msg = err instanceof Error ? err.message : "Verification failed";
       setErrorMessage(msg);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleResendOtp = async () => {
+    if (isAnyLoading || registrationSuccess || resendSecondsLeft > 0) return;
+
+    setErrorMessage(null);
+    setSuccessMessage(null);
+
+    try {
+      setIsResending(true);
+      const otpMeta = await requestRegistrationOtpApi(buildRegistrationPayload());
+      setOtpCode("");
+      setOtpExpiresAt(otpMeta.expiresAt);
+      setResendAvailableAt(otpMeta.resendAvailableAt);
+      setExpirySecondsLeft(otpMeta.expiresInSeconds);
+      setResendSecondsLeft(otpMeta.resendCooldownSeconds);
+      setSuccessMessage(`A fresh 6-digit verification code was sent to ${otpEmail}.`);
+    } catch (err: unknown) {
+      if (err instanceof AuthError && err.retryAfterSeconds) {
+        const availIso = new Date(
+          Date.now() + err.retryAfterSeconds * 1000
+        ).toISOString();
+        setResendAvailableAt(availIso);
+        setResendSecondsLeft(err.retryAfterSeconds);
+      }
+      const msg =
+        err instanceof Error ? err.message : "Unable to resend verification code";
+      setErrorMessage(msg);
+    } finally {
+      setIsResending(false);
     }
   };
 
@@ -185,11 +310,12 @@ export default function SignUp() {
           {/* Form Header */}
           <div className="relative z-10">
             <h1 className="font-serif-heading text-[20px] font-bold tracking-tight text-[#18382B] sm:text-[22px]">
-              Create Account
+              {step === "verify_otp" ? "Verify Your Email" : "Create Account"}
             </h1>
             <p className="mt-1 text-[11px] leading-tight text-[#5E7163]">
-              Set up your profile to receive curated plants, track deliveries,
-              and save favorite varieties.
+              {step === "verify_otp"
+                ? `Enter the 6-digit verification code sent to ${otpEmail} to activate your account.`
+                : "Set up your profile to receive curated plants, track deliveries, and save favorite varieties."}
             </p>
           </div>
 
@@ -237,7 +363,136 @@ export default function SignUp() {
             </div>
           )}
 
-          {/* Form Fields: 5 Fields in exact order */}
+          {step === "verify_otp" ? (
+            <form
+              onSubmit={handleVerifyOtp}
+              className="relative z-10 mt-3 space-y-3"
+            >
+              <div className="rounded-[12px] border border-[#DCE7DA] bg-[#F7FAF6] px-3 py-2.5 text-[11.5px] text-[#355240]">
+                Sending verification code to{" "}
+                <strong className="text-[#06452E] break-all">{otpEmail}</strong>
+              </div>
+
+              <div>
+                <AuthInput
+                  id="signup-otp"
+                  label="6-DIGIT VERIFICATION CODE"
+                  type="text"
+                  placeholder="Enter 6-digit OTP"
+                  value={otpCode}
+                  onChange={(e) =>
+                    setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))
+                  }
+                  required
+                  containerClassName="space-y-1"
+                  labelClassName="text-[10px] font-bold uppercase tracking-wider text-[#355240]"
+                  inputClassName="h-9.5 text-[14px] tracking-[0.25em] font-semibold rounded-[10px]"
+                  icon={
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      className="h-4 w-4"
+                      aria-hidden="true"
+                    >
+                      <circle cx="7.5" cy="15.5" r="4.5" />
+                      <path d="m21 2-9.6 9.6" />
+                      <path d="m15.5 7.5 3 3" />
+                    </svg>
+                  }
+                  rightElement={
+                    <button
+                      type="button"
+                      disabled={isAnyLoading || registrationSuccess || resendSecondsLeft > 0}
+                      onClick={handleResendOtp}
+                      className={`rounded-[8px] border px-2.5 py-1 text-[11px] font-semibold transition ${
+                        isAnyLoading || registrationSuccess || resendSecondsLeft > 0
+                          ? "border-[#D5E0D5] bg-[#F4F7F2] text-[#7D9082] cursor-not-allowed"
+                          : "cursor-pointer border-[#06452E]/30 bg-[#EBF4E9] text-[#06452E] hover:bg-[#DEEED9] active:scale-95"
+                      }`}
+                    >
+                      {isResending
+                        ? "Sending..."
+                        : resendSecondsLeft > 0
+                        ? `Resend (${resendSecondsLeft}s)`
+                        : "Resend Code"}
+                    </button>
+                  }
+                />
+
+                <div className="mt-1.5 flex items-center justify-between text-[11px] text-[#5E7163]">
+                  <span>
+                    {expirySecondsLeft > 0 ? (
+                      <>
+                        Code expires in{" "}
+                        <strong className="text-[#06452E]">
+                          {formatCountdown(expirySecondsLeft)}
+                        </strong>
+                      </>
+                    ) : (
+                      <span className="font-semibold text-[#C62828]">
+                        Code expired. Please request a new code.
+                      </span>
+                    )}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={isAnyLoading}
+                    onClick={() => {
+                      setStep("details");
+                      setOtpCode("");
+                      setErrorMessage(null);
+                      setSuccessMessage(null);
+                    }}
+                    className="cursor-pointer font-semibold text-[#06452E] hover:underline disabled:opacity-50"
+                  >
+                    Edit Signup Details
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={
+                  isAnyLoading ||
+                  registrationSuccess ||
+                  expirySecondsLeft === 0 ||
+                  otpCode.length !== 6
+                }
+                className={`mt-1 flex h-9.5 w-full items-center justify-center gap-1.5 rounded-[10px] text-[13px] font-semibold text-white shadow-xs transition-all duration-200 ${
+                  isAnyLoading ||
+                  registrationSuccess ||
+                  expirySecondsLeft === 0 ||
+                  otpCode.length !== 6
+                    ? "bg-[#6C8576] cursor-not-allowed opacity-85"
+                    : "bg-[#06452E] cursor-pointer hover:bg-[#043623] hover:shadow-md active:scale-[0.98]"
+                }`}
+              >
+                {registrationSuccess ? (
+                  <span>Email Verified! Redirecting...</span>
+                ) : isLoading ? (
+                  <span>Verifying &amp; Creating Account...</span>
+                ) : (
+                  <>
+                    <span>Verify Email &amp; Create Account</span>
+                    <span aria-hidden="true">→</span>
+                  </>
+                )}
+              </button>
+
+              <p className="pt-1 text-center text-[11px] text-[#55695B] sm:text-[11.5px]">
+                Already have an account?{" "}
+                <a
+                  href="/login"
+                  className="font-bold text-[#06452E] underline underline-offset-2 transition hover:text-[#043522]"
+                >
+                  Sign in to your account
+                </a>
+              </p>
+            </form>
+          ) : (
+          /* Form Fields: 5 Fields in exact order */
           <form
             onSubmit={handleSubmit}
             className="relative z-10 mt-2.5 space-y-1.5 sm:space-y-2"
@@ -325,9 +580,9 @@ export default function SignUp() {
             {/* 4. CONFIRM PASSWORD */}
             <AuthInput
               id="signup-confirmpassword"
-              label="CONFIRM PASSWORD"
+              label="PASSWORD"
               type={showConfirmPassword ? "text" : "password"}
-              placeholder="Enter Your Confirm Password"
+              placeholder="Enter Your Password"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               required
@@ -390,9 +645,9 @@ export default function SignUp() {
             {/* 5. RE-ENTER PASSWORD */}
             <AuthInput
               id="signup-reenterpassword"
-              label="RE-ENTER PASSWORD"
+              label="CONFIRM PASSWORD"
               type={showReEnterPassword ? "text" : "password"}
-              placeholder="Enter Your Re-Enter Password"
+              placeholder="Re-enter Your Password"
               value={reEnterPassword}
               onChange={(e) => setReEnterPassword(e.target.value)}
               required
@@ -546,6 +801,7 @@ export default function SignUp() {
               </a>
             </p>
           </form>
+          )}
         </div>
       </div>
     </div>
