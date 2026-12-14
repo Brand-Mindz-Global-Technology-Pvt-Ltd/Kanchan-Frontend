@@ -159,7 +159,7 @@ function AddProduct({ onNavigate, onAdd }: AddProductProps) {
         images: additionalImages,
         badge: "New",
         badgeBg: "#06452E",
-        rating: 4.5,
+        rating: 0,
       };
 
       // 4. Call createProductApi (POST /api/products)

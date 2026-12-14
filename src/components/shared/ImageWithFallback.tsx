@@ -1,0 +1,4 @@
+import { useEffect, useState } from "react";
+import { getImageSources } from "../../services/imageUrl";
+type Props = React.ImgHTMLAttributes<HTMLImageElement> & { src?: string; placeholderLabel?: string };
+export default function ImageWithFallback({src,onError,placeholderLabel="Image unavailable",...props}: Props){const sources=getImageSources(src);const [index,setIndex]=useState(0);const [failed,setFailed]=useState(false);useEffect(()=>{setIndex(0);setFailed(false)},[src]);if(!sources[index]||failed)return <div className="flex h-full w-full items-center justify-center bg-[#F7F7F2] text-[#7A8C80]" aria-label={placeholderLabel} aria-hidden="true"/>;return <img {...props} src={sources[index]} onError={e=>{onError?.(e);if(index<sources.length-1)setIndex(i=>i+1);else setFailed(true)}}/>}

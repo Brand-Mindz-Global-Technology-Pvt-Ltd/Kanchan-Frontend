@@ -1,3 +1,4 @@
+import ImageWithFallback from "../shared/ImageWithFallback";
 import { useEffect, useState, type ReactNode } from "react";
 
 type CategoryCardProps = {
@@ -35,7 +36,7 @@ function CategoryCard({
     return (
       <article data-reveal-card className="group flex min-h-[349px] min-w-0 flex-col overflow-hidden rounded-[14px] border border-[#E6E9E0] bg-white shadow-[0_6px_18px_rgba(26,67,36,0.08)] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_10px_24px_rgba(26,67,36,0.12)] sm:h-[349px]">
         <div className="relative aspect-[16/10] sm:aspect-[352/190] w-full shrink-0 overflow-hidden bg-[#F3F1EB]">
-          <img
+          <ImageWithFallback
             src={image}
             alt={`${categoryLabel}: ${title}`}
             className="h-full w-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
@@ -66,7 +67,7 @@ function CategoryCard({
       {/* Category Image */}
       <div className="relative aspect-[4/3] sm:aspect-[16/10] w-full shrink-0 overflow-hidden bg-[#F3F1EB]">
         {image && image.trim() && !hasImageError ? (
-          <img
+          <ImageWithFallback
             src={image}
             alt={title}
             className="h-full w-full object-cover object-center transition-transform duration-500 group-hover:scale-105"

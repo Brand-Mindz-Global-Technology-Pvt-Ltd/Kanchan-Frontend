@@ -7,7 +7,6 @@ import {
 } from "../../hooks/useDecorativeLeafReveal";
 import {
   getCategoriesApi,
-  API_BASE_URL,
   type Category,
 } from "../../services/categoryApi";
 
@@ -189,14 +188,6 @@ type CategoryIconPreset = {
   icon: ReactNode;
 };
 
-const LEGACY_CATEGORY_IMAGE_MAP: Record<string, string> = {
-  "img-1.png": img1,
-  "img-2.png": img2,
-  "img-3.png": img3,
-  "img-4.png": img4,
-  "img-5.png": img5,
-  "img-6.png": img6,
-};
 
 const DEFAULT_CATEGORY_ICON_PRESET: CategoryIconPreset = {
   iconBg: "#EBF5EC",
@@ -343,29 +334,10 @@ function toCategorySlug(name: string): string {
 }
 
 function resolveHomeCategoryImage(imagePath?: string): string {
-  const trimmed = imagePath?.trim();
-  if (!trimmed) return "";
-
-  if (
-    trimmed.startsWith("http://") ||
-    trimmed.startsWith("https://") ||
-    trimmed.startsWith("data:") ||
-    trimmed.startsWith("blob:") ||
-    trimmed.startsWith("/assets/")
-  ) {
-    return trimmed;
-  }
-
-  if (trimmed.startsWith("/uploads/") || trimmed.startsWith("uploads/")) {
-    const cleanPath = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
-    return `${API_BASE_URL}${cleanPath}`;
-  }
-
-  const filename = trimmed.split("?")[0].split("/").pop()?.toLowerCase();
-  if (filename && LEGACY_CATEGORY_IMAGE_MAP[filename]) {
-    return LEGACY_CATEGORY_IMAGE_MAP[filename];
-  }
-
+  const value = imagePath?.trim();
+  if (!value) return "";
+  if (/^(https?:|data:|blob:)/i.test(value)) return value;
+  if (value.startsWith("/uploads/") || value.startsWith("uploads/")) return value;
   return "";
 }
 

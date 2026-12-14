@@ -17,6 +17,7 @@ export type OrderStatus =
   | "payment_failed";
 
 export interface OrderItem {
+  id?: number;
   productId: string;
   productName: string;
   variant?: string;
@@ -338,6 +339,49 @@ export async function fetchOrderDetailsApi(orderId: string): Promise<CustomerOrd
   return json.data as CustomerOrder;
 }
 
+/** Downloads a server-generated invoice for an owned, eligible order. */
+export async function downloadOrderInvoiceApi(orderId: string): Promise<{ blob: Blob; fileName?: string }> {
+  const token = getCustomerToken();
+  if (!token) {
+    throw new OrderApiError("Please sign in to download your invoice.", 401, "UNAUTHORIZED");
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}/api/orders/${encodeURIComponent(orderId)}/invoice.pdf`, {
+      method: "GET",
+      headers: {
+        Accept: "application/pdf",
+        Authorization: `Bearer ${token}`,
+      },
+    });
+  } catch (netErr: unknown) {
+    const msg = netErr instanceof Error ? netErr.message : "Network error";
+    throw new OrderApiError(`Unable to connect to invoice server: ${msg}`);
+  }
+
+  if (!response.ok) {
+    if (response.status === 401) {
+      clearCustomerSession();
+      throw new OrderApiError("Session expired. Please sign in again.", 401, "UNAUTHORIZED");
+    }
+    const errData = await response.json().catch(() => null);
+    throw new OrderApiError(
+      errData?.error || `Failed to download invoice (HTTP ${response.status})`,
+      response.status,
+      errData?.code
+    );
+  }
+
+  const contentType = response.headers.get("content-type") || "";
+  if (!contentType.toLowerCase().includes("application/pdf")) {
+    throw new OrderApiError("The invoice response was not a PDF.");
+  }
+
+  const disposition = response.headers.get("content-disposition") || "";
+  const fileName = disposition.match(/filename="([^"]+)"/i)?.[1];
+  return { blob: await response.blob(), fileName };
+}
 function parseErrorResponsePayload(
   errData: { message?: string; error?: string } | null,
   status: number,

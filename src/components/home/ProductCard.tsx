@@ -10,6 +10,7 @@ export type Product = {
   originalPrice: string;
   price: string;
   rating: number;
+  reviewCount?: number;
   badge: string;
   badgeBg?: string;
   image: string;
@@ -55,7 +56,7 @@ function ProductCard({
       navigateTo("/login");
       return;
     }
-    const nextState = await toggleWishlist(product);
+    const nextState = await toggleWishlist({ ...product, price: numericPrice, originalPrice: numericOriginal });
     onToggleWishlist?.(product, nextState);
   };
 
@@ -65,7 +66,7 @@ function ProductCard({
     if (isOutOfStock) return;
     setIsAdded(true);
 
-    // Parse numeric price from string e.g. "₹899" -> 899
+    // Parse numeric price from string e.g. "Ã¢â€šÂ¹899" -> 899
     const priceNum = numericPrice || 549;
     const origPriceNum = numericOriginal || priceNum;
 
@@ -147,6 +148,8 @@ function ProductCard({
         {/* Rating and Availability Row */}
         <div className="flex items-center justify-between gap-1">
           <div className="flex items-center gap-1">
+            {product.rating > 0 ? (
+            <>
             <div className="flex items-center text-[#FBBF24]">
               {[...Array(5)].map((_, i) => (
                 <svg
@@ -168,6 +171,8 @@ function ProductCard({
             <span className="text-[12px] font-medium text-[#6B7280]">
               ({product.rating.toFixed(1)})
             </span>
+            </>
+            ) : <span className="text-[12px] font-medium text-[#718073]">Not rated</span>}
           </div>
 
           {/* Stock / Availability Status */}

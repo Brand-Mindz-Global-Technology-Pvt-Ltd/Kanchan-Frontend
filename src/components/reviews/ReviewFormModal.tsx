@@ -1,0 +1,28 @@
+import { useEffect, useState } from 'react';
+import ProductImage from '../product/ProductImage';
+import { createReviewApi, uploadReviewPhotoApi, type ProductReview } from '../../services/reviewApi';
+
+interface Props { orderId: string; orderItemId: number; productId: string; productName: string; image?: string; onClose: () => void; onSubmitted: (review: ProductReview) => void; }
+
+function ReviewStar({ filled }: { filled: boolean }) {
+  return <svg viewBox="0 0 24 24" className="h-8 w-8" fill={filled ? '#F5B301' : 'none'} stroke={filled ? '#F5B301' : '#AAB7AC'} strokeWidth="1.8" aria-hidden="true"><path d="m12 3 2.78 5.63 6.22.9-4.5 4.38 1.06 6.19L12 17.18l-5.56 2.92 1.06-6.19L3 9.53l6.22-.9L12 3Z" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+}
+
+export default function ReviewFormModal({ orderId, orderItemId, productId, productName, image, onClose, onSubmitted }: Props) {
+  const [rating, setRating] = useState<number>(1);
+  const [text, setText] = useState(''); const [files, setFiles] = useState<File[]>([]); const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null);
+  useEffect(() => { const old = document.body.style.overflow; document.body.style.overflow = 'hidden'; return () => { document.body.style.overflow = old; }; }, []);
+  const choose = (list: FileList | null) => { const next = Array.from(list || []); if (next.length > 5) { setError('You can upload up to 5 photos.'); return; } if (next.some((f) => f.size > 5 * 1024 * 1024 || !['image/jpeg','image/png','image/webp'].includes(f.type))) { setError('Use JPEG, PNG, or WebP photos up to 5 MB each.'); return; } setFiles(next); setError(null); };
+  const submit = async () => { if (busy) return; if (!Number.isInteger(rating) || rating < 1 || rating > 5 || !text.trim()) { setError('Please select a rating and write your review.'); return; } setBusy(true); setError(null); try { const review = await createReviewApi({ orderId, orderItemId, productId, rating, reviewText: text.trim(), expectedPhotoCount: files.length }); for (let i = 0; i < files.length; i += 1) await uploadReviewPhotoApi(review.id, files[i], i + 1); onSubmitted(review); } catch (e) { setError(e instanceof Error ? e.message : 'Unable to submit review.'); } finally { setBusy(false); } };
+  return <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/45 p-4 backdrop-blur-[6px]" role="dialog" aria-modal="true" aria-label={`Write a review for ${productName}`}>
+    <div className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
+      <div className="flex items-start justify-between gap-4"><div className="flex min-w-0 items-center gap-3"><ProductImage src={image} alt="" className="h-14 w-14 rounded-xl border border-[#E5EEE1] object-contain p-1" /><div><h2 className="font-serif-heading text-xl font-bold text-[#06452E]">Write a Review</h2><p className="truncate text-sm text-[#5E7163]">{productName}</p></div></div><button type="button" onClick={onClose} className="rounded-full p-1 text-[#5E7163] transition hover:bg-[#F4F8F1]" aria-label="Close"><svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M6 6 18 18M18 6 6 18" strokeLinecap="round" /></svg></button></div>
+      <div className="mt-5"><p className="text-sm font-semibold text-[#18382B]">Your rating</p><div className="mt-2 flex gap-1" role="radiogroup" aria-label="Product rating">{[1,2,3,4,5].map((n) => <button key={n} type="button" onClick={() => setRating(n)} className="rounded-md p-0.5 transition hover:scale-105 focus:outline-none focus:ring-2 focus:ring-[#7BA77C]" aria-label={`${n} star${n === 1 ? '' : 's'}`} aria-pressed={rating === n}><ReviewStar filled={n <= rating} /></button>)}</div></div>
+      <label className="mt-4 block text-sm font-semibold text-[#18382B]">Your review<textarea value={text} onChange={(e) => setText(e.target.value.slice(0,2000))} rows={5} maxLength={2000} className="mt-2 w-full rounded-xl border border-[#D5DFD3] p-3 text-sm outline-none focus:border-[#06452E]" placeholder="Share your experience with this plant" /></label>
+      <label className="mt-4 block text-sm font-semibold text-[#18382B]">Product photos <span className="font-normal text-[#718073]">(optional, up to 5)</span><input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(e) => choose(e.target.files)} className="mt-2 block w-full text-xs" /></label>
+      {files.length > 0 && <div className="mt-3 flex flex-wrap gap-2">{files.map((file, i) => <div key={`${file.name}-${i}`} className="relative"><img src={URL.createObjectURL(file)} alt="Preview" className="h-16 w-16 rounded-lg object-cover" /><button type="button" onClick={() => setFiles((prev) => prev.filter((_, idx) => idx !== i))} className="absolute -right-1 -top-2 rounded-full bg-[#06452E] p-1 text-white" aria-label="Remove photo"><svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true"><path d="M6 6 18 18M18 6 6 18" strokeLinecap="round" /></svg></button></div>)}</div>}
+      {error && <p className="mt-3 rounded-lg bg-[#FFF3F1] p-2 text-xs text-[#A33A2B]">{error}</p>}
+      <div className="mt-5 flex justify-end gap-2"><button type="button" onClick={onClose} disabled={busy} className="rounded-xl border border-[#D5DFD3] px-4 py-2 text-sm text-[#355845]">Cancel</button><button type="button" onClick={submit} disabled={busy} className="rounded-xl bg-[#06452E] px-5 py-2 text-sm font-semibold text-white disabled:opacity-60">{busy ? 'Submitting...' : 'Submit Review'}</button></div>
+    </div>
+  </div>;
+}

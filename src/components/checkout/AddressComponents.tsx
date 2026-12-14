@@ -1,3 +1,4 @@
+import ImageWithFallback from "../shared/ImageWithFallback";
 // ==========================================
 // 1. Types & Interfaces
 // ==========================================
@@ -354,7 +355,7 @@ export function OrderSummaryItemCard({ item }: { item: SummaryOrderItem }) {
       <div className="flex items-center gap-2.5 min-w-0 flex-1">
         {/* Product Thumbnail with quantity badge */}
         <div className="relative h-11 w-11 sm:h-12 sm:w-12 shrink-0 overflow-hidden rounded-[10px] border border-[#E6EADF] bg-[#F7F7F2]">
-          <img
+          <ImageWithFallback
             src={item.image}
             alt={item.name}
             className="h-full w-full object-cover object-center"
@@ -394,82 +395,39 @@ export function OrderSummaryItemCard({ item }: { item: SummaryOrderItem }) {
 }
 
 // ==========================================
-// 5. Kanchan Botanical Shield Card Component
 // ==========================================
-
-export function BotanicalShieldCard() {
+// 5. Checkout assurance cards
+// ==========================================
+export function CheckoutAssuranceCards() {
   const shieldFeatures = [
-    {
-      id: "guarantee",
-      title: "7-Day Transit Health Guarantee",
-      desc: "Free replacement or full refund if your plant arrives wilted or damaged.",
-      icon: (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4.5 w-4.5 text-[#215732]">
-          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-          <path d="m9 12 2 2 4-4" />
-        </svg>
-      ),
-    },
-    {
-      id: "boxes",
-      title: "Custom Breather Boxes",
-      desc: "Eco-crafted ventilated boxes keep leaves hydrated and soil intact in motion.",
-      icon: (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4.5 w-4.5 text-[#215732]">
-          <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
-          <path d="m3.3 7 8.7 5 8.7-5" />
-          <path d="M12 22V12" />
-        </svg>
-      ),
-    },
-    {
-      id: "encryption",
-      title: "100% Encrypted Transactions",
-      desc: "Bank-grade 256-bit SSL secured payments and verified botanist support.",
-      icon: (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4.5 w-4.5 text-[#215732]">
-          <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-          <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-        </svg>
-      ),
-    },
+    { id: "guarantee", title: "7-Day Transit Health Guarantee", desc: "Free replacement or full refund if your plant arrives wilted or damaged.", icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /><path d="m9 12 2 2 4-4" /></svg> },
+    { id: "boxes", title: "Custom Breather Boxes", desc: "Eco-crafted ventilated boxes keep leaves hydrated and soil intact in motion.", icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" /><path d="m3.3 7 8.7 5 8.7-5" /><path d="M12 22V12" /></svg> },
+    { id: "encryption", title: "100% Encrypted Transactions", desc: "Bank-grade 256-bit SSL secured payments and verified botanist support.", icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5"><rect x="3" y="11" width="18" height="11" rx="2" ry="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg> },
   ];
-
-  return (
-    <div className="rounded-[22px] border border-[#E6EADF] bg-white p-5 shadow-[0_2px_14px_rgba(20,56,38,0.04)] sm:p-5.5">
-      <div className="flex items-center gap-2 border-b border-[#F0F4EC] pb-3 text-[11px] font-bold uppercase tracking-wider text-[#3B6F45]">
-        <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4">
-          <path
-            fillRule="evenodd"
-            d="M10 1.944A11.954 11.954 0 012.166 5C2.056 5.649 2 6.319 2 7c0 5.225 3.34 9.67 8 11.317C14.66 16.67 18 12.225 18 7c0-.682-.057-1.35-.166-2.001A11.954 11.954 0 0110 1.944z"
-            clipRule="evenodd"
-          />
-        </svg>
-        <span>KANCHAN BOTANICAL SHIELD</span>
+  const cardClass = "flex min-h-[154px] flex-col rounded-[18px] border border-[#E6EADF] bg-white p-5 shadow-[0_2px_14px_rgba(20,56,38,0.04)]";
+  return <div className="grid w-full grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4" data-scroll-reveal="fade-up">
+    {shieldFeatures.map((feature) => <div key={feature.id} className={cardClass}>
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-[#EAF3E7] text-[#215732]">{feature.icon}</div>
+      <h5 className="mt-4 text-[12.5px] font-bold leading-snug text-[#18382B]">{feature.title}</h5>
+      <p className="mt-1 text-[11px] leading-relaxed text-[#5E7163]">{feature.desc}</p>
+    </div>)}
+    <div className={`${cardClass} bg-[#EDF7ED]/75`}>
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#06452E] text-white shadow-xs">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 1 2.81.7A2 2 0 0 1 22 16.92z" /></svg>
       </div>
-
-      <div className="mt-3.5 space-y-3.5">
-        {shieldFeatures.map((feat) => (
-          <div key={feat.id} className="flex items-start gap-3">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-[#EAF3E7] text-[#215732]">
-              {feat.icon}
-            </div>
-            <div>
-              <h5 className="text-[12.5px] font-bold text-[#18382B]">
-                {feat.title}
-              </h5>
-              <p className="mt-0.5 text-[11px] leading-relaxed text-[#5E7163]">
-                {feat.desc}
-              </p>
-            </div>
-          </div>
-        ))}
-      </div>
+      <strong className="mt-4 block text-[12.5px] font-bold leading-snug text-[#06452E]">Need Plant Selection Help?</strong>
+      <p className="mt-1 text-[11px] leading-relaxed text-[#4D6354]">Speak directly to our botanic team at <a href="tel:+919983443720" className="font-semibold text-[#06452E] underline underline-offset-2 hover:text-[#043824]">+91 99834 43720</a>.</p>
     </div>
-  );
+  </div>;
 }
-
-// ==========================================
+export function BotanicalShieldCard() {
+  const features = [
+    { title: "7-Day Transit Health Guarantee", desc: "Free replacement or full refund if your plant arrives wilted or damaged.", icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4.5 w-4.5"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg> },
+    { title: "Custom Breather Boxes", desc: "Eco-crafted ventilated boxes keep leaves hydrated and soil intact in motion.", icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4.5 w-4.5"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg> },
+    { title: "100% Encrypted Transactions", desc: "Bank-grade 256-bit SSL secured payments and verified botanist support.", icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4.5 w-4.5"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg> },
+  ];
+  return <div className="rounded-[22px] border border-[#E6EADF] bg-white p-5 shadow-[0_2px_14px_rgba(20,56,38,0.04)] sm:p-5.5"><div className="flex items-center gap-2 border-b border-[#F0F4EC] pb-3 text-[11px] font-bold uppercase tracking-wider text-[#3B6F45]"><span>KANCHAN BOTANICAL SHIELD</span></div><div className="mt-3.5 space-y-3.5">{features.map((feature) => <div key={feature.title} className="flex items-start gap-3"><div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-[#EAF3E7] text-[#215732]">{feature.icon}</div><div><h5 className="text-[12.5px] font-bold text-[#18382B]">{feature.title}</h5><p className="mt-0.5 text-[11px] leading-relaxed text-[#5E7163]">{feature.desc}</p></div></div>)}</div></div>;
+}
 // 6. Support / Help Card Component
 // ==========================================
 

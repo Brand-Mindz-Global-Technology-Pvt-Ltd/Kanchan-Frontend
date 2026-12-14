@@ -1,13 +1,10 @@
-import { useState } from "react";
 import { useScrollReveal } from "../hooks/useScrollReveal";
 import { useShop } from "../context/ShopContext";
 import CartItemCard from "../components/cart/CartItemCard";
-import BotanicalAddons, { type BotanicalAddonItem } from "../components/cart/BotanicalAddons";
 import CartOrderSummary from "../components/cart/CartOrderSummary";
 import {
   AddressStepIndicator,
-  BotanicalShieldCard,
-  SupportHelpCard,
+  CheckoutAssuranceCards,
 } from "../components/checkout/AddressComponents";
 import AboutEdgeLeaves from "../components/about/AboutEdgeLeaves";
 import BotanicalLeaf from "../components/about/BotanicalLeaf";
@@ -15,7 +12,6 @@ import BotanicalLeaf from "../components/about/BotanicalLeaf";
 export default function Cart() {
   const {
     cartItems,
-    addToCart,
     updateQuantity,
     removeItem,
     clearCart,
@@ -30,8 +26,6 @@ export default function Cart() {
     isCartAuthenticated,
   } = useShop();
 
-  const [addedAddonIds, setAddedAddonIds] = useState<string[]>([]);
-
   useScrollReveal([cartItems.length]);
 
   const handleUpdateQuantity = (id: string, delta: number) => {
@@ -45,23 +39,6 @@ export default function Cart() {
   const handleSaveForLater = (id: string) => {
     // Toggle or note saved state
     console.log("Saved for later:", id);
-  };
-
-  const handleAddAddon = (addon: BotanicalAddonItem) => {
-    if (addedAddonIds.includes(addon.id)) return;
-
-    setAddedAddonIds((prev) => [...prev, addon.id]);
-
-    addToCart({
-      id: addon.id,
-      name: addon.name,
-      variant: addon.variant,
-      potType: "Care Essential",
-      price: addon.price,
-      originalPrice: addon.originalPrice,
-      quantity: 1,
-      image: addon.image,
-    });
   };
 
   return (
@@ -129,13 +106,13 @@ export default function Cart() {
         </div>
 
         {/* Main Two-Column Layout Grid */}
-        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12 lg:gap-6">
+        <div className="checkout-main-layout grid grid-cols-1 items-start gap-5 lg:items-stretch lg:grid-cols-12 lg:gap-6">
           {/* ========================================================= */}
           {/* LEFT COLUMN: Your Garden Cart Card + Add-ons Card (8 cols) */}
           {/* ========================================================= */}
-          <div className="space-y-5 lg:col-span-8 animate-fade-in-up" data-scroll-reveal="fade-up">
+          <div className="checkout-main-column space-y-5 lg:flex lg:flex-col lg:col-span-8 animate-fade-in-up" data-scroll-reveal="fade-up">
             {/* Card 1: Your Garden Cart */}
-            <div className="rounded-[22px] border border-[#E6EADF] bg-white p-4.5 sm:p-6 shadow-[0_2px_14px_rgba(20,56,38,0.04)] w-full">
+            <div className="rounded-[22px] border border-[#E6EADF] bg-white p-4.5 sm:p-6 shadow-[0_2px_14px_rgba(20,56,38,0.04)] w-full lg:flex-1">
               {/* Card Header: Title + Item Count + CLEAR ALL */}
               <div className="flex items-center justify-between border-b border-[#F0F4EC] pb-3.5 mb-4">
                 <div className="flex items-baseline gap-2">
@@ -296,21 +273,13 @@ export default function Cart() {
                 </div>
               )}
             </div>
-
-            {/* Card 2: Botanical Care Add-ons */}
-            <div data-scroll-reveal="fade-up">
-              <BotanicalAddons
-                onAddAddon={handleAddAddon}
-                addedAddonIds={addedAddonIds}
-              />
-            </div>
           </div>
 
           {/* ========================================================= */}
           {/* RIGHT COLUMN: Order Summary & Trust Shields (4 cols)       */}
           {/* ========================================================= */}
           <div
-            className="space-y-4 lg:col-span-4 lg:sticky lg:top-24 w-full max-w-full min-w-0 animate-fade-in-up animation-delay-150"
+            className="checkout-summary-column space-y-4 lg:flex lg:flex-col lg:col-span-4 lg:sticky lg:top-24 w-full max-w-full min-w-0 animate-fade-in-up animation-delay-150"
             data-scroll-reveal="left"
           >
             {/* Card 1: Order Summary */}
@@ -321,14 +290,9 @@ export default function Cart() {
               totalPayable={totalPayable}
               freeShippingThreshold={freeShippingThreshold}
             />
-
-            {/* Card 2: Kanchan Botanical Shield */}
-            <BotanicalShieldCard />
-
-            {/* Card 3: Need Plant Selection Help? */}
-            <SupportHelpCard />
           </div>
         </div>
+        <div className="mt-6"><CheckoutAssuranceCards /></div>
       </div>
     </div>
   );

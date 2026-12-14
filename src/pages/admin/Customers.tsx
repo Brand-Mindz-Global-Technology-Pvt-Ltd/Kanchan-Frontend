@@ -725,26 +725,23 @@ function Customers({ onNavigate }: CustomersProps) {
                                 Default
                               </span>
                             )}
-                            {addr.addressType && (
+                            {addr.tag && (
                               <span className="px-1.5 py-0.2 rounded text-[9px] font-bold uppercase bg-gray-200 text-gray-700">
-                                {addr.addressType}
+                                {addr.tag}
                               </span>
                             )}
                           </div>
                         </div>
                         <p className="text-[#5A6C60]">
-                          {addr.addressLine1}
-                          {addr.addressLine2 ? `, ${addr.addressLine2}` : ""}
+                          {addr.flatBuilding}
+                          {addr.streetColony ? `, ${addr.streetColony}` : ""}
                         </p>
                         {addr.landmark && (
                           <p className="text-[#7A8C80] text-[11px]">
                             Landmark: {addr.landmark}
                           </p>
                         )}
-                        <p className="text-[#1E293B] font-medium mt-0.5">
-                          {addr.city}, {addr.state} -{" "}
-                          <span className="font-semibold">{addr.pincode}</span>
-                        </p>
+                        <p className="text-[#1E293B] font-medium mt-0.5">PIN: <span className="font-semibold">{addr.pincode}</span></p>
                         <p className="text-[#7A8C80] text-[11px] mt-0.5">
                           Phone: {addr.phone}
                         </p>

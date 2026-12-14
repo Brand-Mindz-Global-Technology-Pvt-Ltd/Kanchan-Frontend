@@ -1,17 +1,7 @@
-import img1 from "../assets/products/img-1.png";
-import img2 from "../assets/products/img-2.png";
-import img3 from "../assets/products/img-3.png";
-import img4 from "../assets/products/img-4.png";
-import img5 from "../assets/products/img-5.png";
 import { getAdminToken } from "./adminAuth";
+import { API_BASE_URL, getImageSources, resolveImageUrl } from "./imageUrl";
+export { API_BASE_URL, PRODUCTION_API_BASE_URL } from "./imageUrl";
 
-// API Base URL - defaults to http://localhost:5000 as specified
-export const API_BASE_URL = (
-  (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_URL) ||
-  "http://localhost:5000"
-).replace(/\/+$/, "");
-
-export const PRODUCTION_API_BASE_URL = "https://api.organicterracegarden.com";
 
 export interface BackendProduct {
   id: string;
@@ -23,6 +13,7 @@ export interface BackendProduct {
   price: string;
   priceNumeric: number;
   rating: number;
+  reviewCount?: number;
   image: string;
   images?: string[];
   category: string;
@@ -41,20 +32,13 @@ export interface ProductsApiResponse {
 /**
  * Maps a backend product object to the Product format expected by ProductCard.
  */
-export function mapBackendProductToCard(p: BackendProduct): BackendProduct & { image: string } {
+export function mapBackendProductToCard(p: BackendProduct): Omit<BackendProduct, "badge"> & { badge: string; image: string } {
   return {
     ...p,
+    badge: p.badge || "",
     image: resolveProductImage(p.image),
   };
 }
-
-const BUNDLED_PRODUCT_IMAGES: Record<string, string> = {
-  "img-1.png": img1,
-  "img-2.png": img2,
-  "img-3.png": img3,
-  "img-4.png": img4,
-  "img-5.png": img5,
-};
 
 /**
  * Resolves a product image from database representation to a displayable URL.
@@ -62,57 +46,12 @@ const BUNDLED_PRODUCT_IMAGES: Record<string, string> = {
  * external/hosted URLs (http/https), and data/blob URIs.
  */
 export function resolveProductImage(imagePath?: string): string {
-  if (!imagePath) return img1;
-
-  // Remote URLs, data URIs, or temporary preview blob URLs are used directly
-  if (
-    imagePath.startsWith("http://") ||
-    imagePath.startsWith("https://") ||
-    imagePath.startsWith("data:") ||
-    imagePath.startsWith("blob:")
-  ) {
-    return imagePath;
-  }
-
-  // Handle uploaded images from backend: /uploads/... or uploads/...
-  if (imagePath.startsWith("/uploads/") || imagePath.startsWith("uploads/")) {
-    const cleanUploadPath = imagePath.startsWith("/") ? imagePath : `/${imagePath}`;
-    return `${API_BASE_URL}${cleanUploadPath}`;
-  }
-
-  // Extract base filename e.g. "img-1.png"
-  const cleanPath = imagePath.split("?")[0];
-  const filename = cleanPath.split("/").pop()?.toLowerCase();
-  if (filename && BUNDLED_PRODUCT_IMAGES[filename]) {
-    return BUNDLED_PRODUCT_IMAGES[filename];
-  }
-
-  // Fallback to substring matching e.g. "img-4" in path
-  for (const [key, assetUrl] of Object.entries(BUNDLED_PRODUCT_IMAGES)) {
-    const baseKey = key.replace(".png", "");
-    if (imagePath.toLowerCase().includes(baseKey)) {
-      return assetUrl;
-    }
-  }
-
-  return imagePath;
+  return resolveImageUrl(imagePath);
 }
 
 /** Returns the bounded URLs to try for a product image. */
 export function getProductImageSources(imagePath?: string): string[] {
-  if (!imagePath?.trim()) return [];
-  const trimmed = imagePath.trim();
-  const resolved = resolveProductImage(trimmed);
-  const sources = [resolved];
-
-  if (trimmed.startsWith("/uploads/products/") || trimmed.startsWith("uploads/products/")) {
-    const relativePath = trimmed.startsWith("/") ? trimmed : "/" + trimmed;
-    sources.push(PRODUCTION_API_BASE_URL + relativePath);
-  } else if (resolved.startsWith(API_BASE_URL + "/uploads/products/")) {
-    const relativePath = resolved.slice(API_BASE_URL.length);
-    sources.push(PRODUCTION_API_BASE_URL + relativePath);
-  }
-  return [...new Set(sources)];
+  return getImageSources(imagePath);
 }
 /**
  * Fetches all products from the Kanchan Backend API (GET /api/products).

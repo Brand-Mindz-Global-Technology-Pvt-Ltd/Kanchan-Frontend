@@ -14,6 +14,7 @@ const sidebarItems: SidebarItem[] = [
   { name: "Categories", path: "/admin/categories", icon: "categories" },
   { name: "Orders", path: "/admin/orders", icon: "orders" },
   { name: "Customers", path: "/admin/customers", icon: "customers" },
+  { name: "Reviews", path: "/admin/reviews", icon: "enquiries" },
   { name: "Enquiries", path: "/admin/enquiries", icon: "enquiries" },
 ];
 

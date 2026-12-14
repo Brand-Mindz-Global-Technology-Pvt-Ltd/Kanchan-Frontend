@@ -1,10 +1,6 @@
 import { getAdminToken, clearAdminSession } from "./adminAuth";
-
-// API Base URL - defaults to http://localhost:5000 as specified
-export const API_BASE_URL = (
-  (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_URL) ||
-  "http://localhost:5000"
-).replace(/\/+$/, "");
+import { API_BASE_URL } from "./imageUrl";
+export { API_BASE_URL } from "./imageUrl";
 
 export type CategoryStatus = "Active" | "Inactive";
 

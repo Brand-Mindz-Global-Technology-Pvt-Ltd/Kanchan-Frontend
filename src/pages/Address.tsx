@@ -4,10 +4,9 @@ import { useScrollReveal } from "../hooks/useScrollReveal";
 import { useShop } from "../context/ShopContext";
 import {
   AddressStepIndicator,
+  CheckoutAssuranceCards,
   AddressCard,
   OrderSummaryItemCard,
-  BotanicalShieldCard,
-  SupportHelpCard,
   type SavedAddressItem,
   type SummaryOrderItem,
 } from "../components/checkout/AddressComponents";
@@ -26,32 +25,6 @@ import {
   toSavedAddressItem,
   type CustomerAddress,
 } from "../services/addressApi";
-import imgMonstera from "../assets/products/img-1.png";
-import imgSnakePlant from "../assets/products/img-2.png";
-
-// Sample summary items for preview when cart is empty
-const orderSummaryItems: SummaryOrderItem[] = [
-  {
-    id: "item-monstera",
-    name: "Monstera Deliciosa",
-    subtitle: "Artisanal Terracotta • Large",
-    badge: "Air Purifying",
-    price: 899,
-    originalPrice: 1199,
-    quantity: 1,
-    image: imgMonstera,
-  },
-  {
-    id: "item-snake-plant",
-    name: "Snake Plant Zeylanica",
-    subtitle: "Glazed Ceramic • Medium",
-    badge: "Low Light Star",
-    price: 549,
-    originalPrice: 649,
-    quantity: 1,
-    image: imgSnakePlant,
-  },
-];
 
 export default function Address() {
   const {
@@ -90,6 +63,7 @@ export default function Address() {
 
   // Form interaction state
   const [editingAddressId, setEditingAddressId] = useState<string | null>(null);
+  const [isFormOpen, setIsFormOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
@@ -159,6 +133,14 @@ export default function Address() {
   }, [summarySyncKey, isCartLoading, isCartMutating]);
 
   useScrollReveal([customerAddresses.length]);
+  useEffect(() => {
+    if (!isFormOpen || typeof document === "undefined") return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [isFormOpen]);
 
   const subtotal = checkoutSummary?.subtotal ?? contextSubtotal;
   const totalSavings = checkoutSummary?.totalSavings ?? contextTotalSavings;
@@ -173,23 +155,21 @@ export default function Address() {
     totalPayable === null;
   const isCheckoutBlocked = cartItems.length === 0 || isPricingPending;
 
-  const summaryItemsToRender: SummaryOrderItem[] =
-    cartItems.length > 0
-      ? cartItems.map((ci) => ({
-          id: ci.id,
-          name: ci.name,
-          subtitle: ci.variant,
-          badge: "Live Specimen",
-          price: ci.price,
-          originalPrice: ci.originalPrice,
-          quantity: ci.quantity,
-          image: ci.image,
-        }))
-      : orderSummaryItems;
+  const summaryItemsToRender: SummaryOrderItem[] = cartItems.map((ci) => ({
+    id: ci.id,
+    name: ci.name,
+    subtitle: ci.variant,
+    badge: "Live Specimen",
+    price: ci.price,
+    originalPrice: ci.originalPrice,
+    quantity: ci.quantity,
+    image: ci.image,
+  }));
 
   // Clear form
   const resetForm = () => {
     setEditingAddressId(null);
+    setIsFormOpen(false);
     setFullName("");
     setMobileNumber("");
     setPostalPincode("");
@@ -206,6 +186,7 @@ export default function Address() {
     const addr = customerAddresses.find((a) => a.id === id);
     if (!addr) return;
     setEditingAddressId(addr.id);
+    setIsFormOpen(true);
     setFullName(addr.name);
     setMobileNumber(addr.phone.replace(/\D/g, "").slice(-10));
     setPostalPincode(addr.pincode);
@@ -216,8 +197,6 @@ export default function Address() {
     setIsDefaultAddress(addr.isDefault);
     setActionError(null);
 
-    const formElement = document.getElementById("add-address-form-section");
-    formElement?.scrollIntoView({ behavior: "smooth" });
   };
 
   // Delete address
@@ -414,11 +393,11 @@ export default function Address() {
         </div>
 
         {/* MAIN TWO-COLUMN CHECKOUT GRID */}
-        <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-10">
+        <div className="checkout-main-layout grid grid-cols-1 items-start gap-8 lg:items-stretch lg:grid-cols-12 lg:gap-10">
           {/* ========================================================= */}
           {/* LEFT COLUMN: Saved Addresses & New Address Form (7-8 cols) */}
           {/* ========================================================= */}
-          <div className="space-y-6 sm:space-y-7 lg:col-span-7 xl:col-span-8 animate-fade-in-up">
+          <div className="checkout-main-column space-y-6 sm:space-y-7 lg:col-span-7 xl:col-span-8 animate-fade-in-up">
             {/* Header Card: Select Delivery Address & Add Button */}
             <div
               className="flex flex-col gap-3 rounded-[22px] border border-[#E6EADF] bg-white p-3.5 shadow-[0_2px_14px_rgba(20,56,38,0.04)] sm:flex-row sm:items-center sm:justify-between sm:p-5"
@@ -451,8 +430,7 @@ export default function Address() {
                 type="button"
                 onClick={() => {
                   resetForm();
-                  const formElement = document.getElementById("add-address-form-section");
-                  formElement?.scrollIntoView({ behavior: "smooth" });
+                  setIsFormOpen(true);
                 }}
                 className="inline-flex self-start sm:self-auto shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-[#E8F5E9] px-4 py-2 text-[12px] font-semibold text-[#06452E] transition hover:bg-[#D8ECD7]"
               >
@@ -561,11 +539,31 @@ export default function Address() {
             )}
 
             {/* "Add New / Edit Delivery Address" Form Card */}
+            {isFormOpen && typeof document !== "undefined" && createPortal(
             <div
-              id="add-address-form-section"
-              data-scroll-reveal="fade-up"
-              className="rounded-[22px] border border-[#E6EADF] bg-white p-5 shadow-[0_2px_16px_rgba(20,56,38,0.04)] sm:p-6"
+              role="presentation"
+              style={{
+                position: "fixed",
+                inset: 0,
+                zIndex: 1000,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                padding: "24px",
+                overflowY: "auto",
+                backgroundColor: "rgba(0, 0, 0, 0.4)",
+                backdropFilter: "blur(6px)",
+                WebkitBackdropFilter: "blur(6px)",
+              }}
             >
+              <div
+                id="add-address-form-section"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="address-form-title"
+                className="w-[95%] max-w-[900px] max-h-[90dvh] overflow-y-auto rounded-[22px] border border-[#E6EADF] bg-white p-5 shadow-[0_20px_60px_rgba(20,56,38,0.22)] sm:p-6"
+                style={{ width: "95%", maxWidth: "900px", maxHeight: "90dvh", overflowY: "auto" }}
+              >
               <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <div className="flex h-6 w-6 items-center justify-center rounded-full bg-[#EBF2E6] text-[#06452E]">
@@ -574,7 +572,7 @@ export default function Address() {
                     </span>
                   </div>
                   <div>
-                    <h3 className="font-serif-heading text-[17px] font-bold text-[#18382B] sm:text-[19px]">
+                    <h3 id="address-form-title" className="font-serif-heading text-[17px] font-bold text-[#18382B] sm:text-[19px]">
                       {editingAddressId ? "Edit Delivery Address" : "Add New Delivery Address"}
                     </h3>
                     {editingAddressId && (
@@ -584,16 +582,16 @@ export default function Address() {
                     )}
                   </div>
                 </div>
-
-                {editingAddressId && (
-                  <button
-                    type="button"
-                    onClick={resetForm}
-                    className="cursor-pointer rounded-full border border-[#D4E0D2] bg-[#F7FAF4] px-3 py-1 text-[11.5px] font-semibold text-[#5E7163] hover:bg-[#EBF2E6] hover:text-[#18382B]"
-                  >
-                    ✕ Cancel Edit
+                <div className="flex items-center gap-2">
+                  {editingAddressId && (
+                    <button type="button" onClick={resetForm} className="cursor-pointer rounded-full border border-[#D4E0D2] bg-[#F7FAF4] px-3 py-1 text-[11.5px] font-semibold text-[#5E7163] hover:bg-[#EBF2E6] hover:text-[#18382B]">
+                      Cancel Edit
+                    </button>
+                  )}
+                  <button type="button" onClick={resetForm} aria-label="Close address form" className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#D4E0D2] bg-[#F7FAF4] text-[20px] leading-none text-[#5E7163] transition hover:bg-[#EBF2E6] hover:text-[#18382B]">
+                    <span aria-hidden="true">&times;</span>
                   </button>
-                )}
+                </div>
               </div>
 
               {/* ACTION SUCCESS MESSAGE */}
@@ -843,19 +841,22 @@ export default function Address() {
                 </a>
               </div>
             </div>
+            </div>,
+            document.body
+          )}
           </div>
 
           {/* ========================================================= */}
           {/* RIGHT COLUMN: Order Summary & Trust Shields (4-5 cols)     */}
           {/* ========================================================= */}
           <div
-            className="space-y-5 lg:col-span-5 lg:sticky lg:top-24 xl:col-span-4 animate-fade-in-up animation-delay-150"
+            className="checkout-summary-column space-y-5 lg:flex lg:flex-col lg:col-span-5 lg:sticky lg:top-24 xl:col-span-4 animate-fade-in-up animation-delay-150"
             data-scroll-reveal="left"
           >
             {/* Order Summary Card */}
             <div
               id="address-order-summary"
-              className="scroll-mt-24 rounded-[22px] border border-[#E6EADF] bg-white p-5 shadow-[0_4px_20px_rgba(20,56,38,0.06)] sm:p-6"
+              className="checkout-summary-card scroll-mt-24 rounded-[22px] border border-[#E6EADF] bg-white p-5 shadow-[0_4px_20px_rgba(20,56,38,0.06)] sm:p-6 lg:flex-1 lg:flex lg:flex-col"
             >
               <h3 className="font-serif-heading text-[19px] font-bold text-[#18382B] sm:text-[21px]">
                 Order Summary
@@ -863,9 +864,13 @@ export default function Address() {
 
               {/* Items List: Rendered from array with .map() using shared OrderSummaryItemCard */}
               <div className="mt-3 divide-y divide-[#F0F4EC] border-b border-[#F0F4EC] pb-3">
-                {summaryItemsToRender.map((item) => (
-                  <OrderSummaryItemCard key={item.id} item={item} />
-                ))}
+                {summaryItemsToRender.length > 0 ? (
+                  summaryItemsToRender.map((item) => (
+                    <OrderSummaryItemCard key={item.id} item={item} />
+                  ))
+                ) : (
+                  <p className="py-6 text-center text-[13px] text-[#718073]">Your cart is empty. Add products before continuing.</p>
+                )}
               </div>
 
               {/* Price Breakdown */}
@@ -946,7 +951,7 @@ export default function Address() {
                     e.preventDefault();
                   }
                 }}
-                className={`btn-premium mt-4 hidden md:flex h-12 w-full items-center justify-center gap-2 rounded-[12px] bg-[#06452E] px-6 text-[13px] font-bold uppercase tracking-wider text-white shadow-sm ${
+                className={`btn-premium mt-auto hidden md:flex h-12 w-full items-center justify-center gap-2 rounded-[12px] bg-[#06452E] px-6 text-[13px] font-bold uppercase tracking-wider text-white shadow-sm ${
                   isCheckoutBlocked
                     ? "opacity-60 cursor-not-allowed"
                     : "cursor-pointer active:scale-98"
@@ -956,14 +961,9 @@ export default function Address() {
                 <span className="text-[16px]" aria-hidden="true">&rarr;</span>
               </a>
             </div>
-
-            {/* Kanchan Botanical Shield Card */}
-            <BotanicalShieldCard />
-
-            {/* Support / Help Card */}
-            <SupportHelpCard />
           </div>
         </div>
+        <div className="mt-8"><CheckoutAssuranceCards /></div>
       </div>
 
       {/* Mobile Sticky Bottom Checkout Bar (Mobile Only: md:hidden) */}

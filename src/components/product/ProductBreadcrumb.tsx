@@ -1,13 +1,11 @@
-import { useShop } from "../../context/ShopContext";
 import type { BackendProduct } from "../../services/productApi";
 
 export interface ProductBreadcrumbProps {
-  product?: BackendProduct | { name: string; category?: string };
+  product: BackendProduct;
 }
 
-export default function ProductBreadcrumb({ product }: ProductBreadcrumbProps = {}) {
-  const { selectedProduct } = useShop();
-  const currentProduct = product || selectedProduct;
+export default function ProductBreadcrumb({ product }: ProductBreadcrumbProps) {
+  const currentProduct = product;
 
   return (
     <nav aria-label="Breadcrumb" className="w-full border-b border-[#F0F3EC] bg-white py-3.5">

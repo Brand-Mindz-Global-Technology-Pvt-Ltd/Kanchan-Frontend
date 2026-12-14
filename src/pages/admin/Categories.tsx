@@ -1,3 +1,5 @@
+import ImageWithFallback from "../../components/shared/ImageWithFallback";
+import { getImageSources } from "../../services/imageUrl";
 import { useState, useEffect, useCallback, useRef } from "react";
 import AdminPageHeader from "../../components/admin/AdminPageHeader";
 import AdminTable from "../../components/admin/AdminTable";
@@ -8,7 +10,6 @@ import {
   deleteCategoryApi,
   uploadCategoryImageApi,
   CategoryApiError,
-  API_BASE_URL,
   type Category,
   type CreateCategoryInput,
   type UpdateCategoryInput,
@@ -35,8 +36,7 @@ function getCategoryImageUrl(imagePath?: string): string | null {
   }
 
   if (trimmed.startsWith("/uploads/") || trimmed.startsWith("uploads/")) {
-    const cleanPath = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
-    return `${API_BASE_URL}${cleanPath}`;
+    return getImageSources(trimmed)[0] || null;
   }
 
   return null;
@@ -66,25 +66,7 @@ function NeutralImagePlaceholder({ className = "w-5 h-5" }: { className?: string
 }
 
 function CategoryThumbnail({ image, name }: { image?: string; name: string }) {
-  const [hasError, setHasError] = useState(false);
-  const imageUrl = getCategoryImageUrl(image);
-
-  useEffect(() => {
-    setHasError(false);
-  }, [image]);
-
-  if (!imageUrl || hasError) {
-    return <NeutralImagePlaceholder />;
-  }
-
-  return (
-    <img
-      src={imageUrl}
-      alt={name}
-      className="w-full h-full object-cover"
-      onError={() => setHasError(true)}
-    />
-  );
+  return <ImageWithFallback src={image} alt={name} className="w-full h-full object-cover" placeholderLabel="Category image unavailable" />;
 }
 
 function Categories({ onNavigate }: CategoriesProps) {

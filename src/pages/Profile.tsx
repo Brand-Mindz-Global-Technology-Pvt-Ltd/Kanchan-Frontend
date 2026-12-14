@@ -1,5 +1,4 @@
 import { useState, useEffect, useCallback } from "react";
-import { useShop } from "../context/ShopContext";
 import type { CustomerProfileData } from "../types/customer";
 import {
   getCustomerToken,
@@ -9,6 +8,9 @@ import {
   clearCustomerSession,
   type SafeCustomer,
 } from "../services/customerAuth";
+import { fetchCustomerOrdersApi } from "../services/orderApi";
+import { fetchWishlistApi } from "../services/wishlistApi";
+import { fetchAddressesApi } from "../services/addressApi";
 import ProfileBackgroundDecor from "../components/profile/ProfileBackgroundDecor";
 import ProfileHeader from "../components/profile/ProfileHeader";
 import ProfileLeftCard from "../components/profile/ProfileLeftCard";
@@ -16,13 +18,36 @@ import PersonalDetailsCard from "../components/profile/PersonalDetailsCard";
 import ProfileStatCard from "../components/profile/ProfileStatCard";
 import SecurityCard from "../components/profile/SecurityCard";
 import topLeafImg from "../assets/profile/top-leaf.png";
+import profileRightDecor from "../assets/auth/right-boder.png";
+
+type ProfileCount = { value: number | null; loading: boolean; error: string | null };
 
 export default function Profile() {
-  const { orders } = useShop();
+
+  const [orderCount, setOrderCount] = useState<ProfileCount>({ value: null, loading: true, error: null });
+  const [wishlistCount, setWishlistCount] = useState<ProfileCount>({ value: null, loading: true, error: null });
+  const [addressCount, setAddressCount] = useState<ProfileCount>({ value: null, loading: true, error: null });
 
   const [customer, setCustomer] = useState<SafeCustomer | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const loadStats = useCallback(async () => {
+    if (!getCustomerToken()) {
+      setOrderCount({ value: null, loading: false, error: 'Please sign in to view order count.' });
+      setWishlistCount({ value: null, loading: false, error: 'Please sign in to view wishlist count.' });
+      setAddressCount({ value: null, loading: false, error: 'Please sign in to view address count.' });
+      return;
+    }
+    setOrderCount((state) => ({ ...state, loading: true, error: null }));
+    setWishlistCount((state) => ({ ...state, loading: true, error: null }));
+    setAddressCount((state) => ({ ...state, loading: true, error: null }));
+    const results = await Promise.allSettled([fetchCustomerOrdersApi(), fetchWishlistApi(), fetchAddressesApi()]);
+    const [ordersResult, wishlistResult, addressesResult] = results;
+    setOrderCount(ordersResult.status === 'fulfilled' ? { value: ordersResult.value.length, loading: false, error: null } : { value: null, loading: false, error: 'Unable to load orders' });
+    setWishlistCount(wishlistResult.status === 'fulfilled' ? { value: wishlistResult.value.items.length, loading: false, error: null } : { value: null, loading: false, error: 'Unable to load wishlist' });
+    setAddressCount(addressesResult.status === 'fulfilled' ? { value: addressesResult.value.length, loading: false, error: null } : { value: null, loading: false, error: 'Unable to load addresses' });
+  }, []);
 
   const loadProfile = useCallback(async () => {
     const token = getCustomerToken();
@@ -53,9 +78,11 @@ export default function Profile() {
 
   useEffect(() => {
     loadProfile();
+    loadStats();
 
     const handleAuthChange = () => {
       loadProfile();
+      loadStats();
     };
 
     window.addEventListener("kanchan:auth-change", handleAuthChange);
@@ -65,7 +92,7 @@ export default function Profile() {
       window.removeEventListener("kanchan:auth-change", handleAuthChange);
       window.removeEventListener("storage", handleAuthChange);
     };
-  }, [loadProfile]);
+  }, [loadProfile, loadStats]);
 
   const handleUpdateProfile = async (updated: Partial<CustomerProfileData>) => {
     if (!customer) return;
@@ -126,9 +153,9 @@ export default function Profile() {
         enthusiastTitle: "Green Enthusiast",
         membershipBadge: "Green Guardian Member",
         quote: "Let's grow a greener tomorrow",
-        ordersCount: orders.length,
-        wishlistCount: 0,
-        addressesCount: customer.address ? 1 : 0,
+        ordersCount: orderCount.value ?? 0,
+        wishlistCount: wishlistCount.value ?? 0,
+        addressesCount: addressCount.value ?? 0,
       }
     : null;
 
@@ -148,7 +175,29 @@ export default function Profile() {
         }
         @media (min-width: 1024px) {
           .profile-right-column {
+            position: relative;
+            isolation: isolate;
             transform: translateX(-100px);
+          }
+          .profile-right-column > :not(.profile-desktop-right-decor) {
+            position: relative;
+            z-index: 1;
+          }
+          .profile-desktop-right-decor {
+            display: block;
+            position: absolute;
+            z-index: 0;
+            top: -24px;
+            right: -154px;
+            bottom: -24px;
+            width: 270px;
+            height: calc(100% + 48px);
+            max-width: none;
+            object-fit: cover;
+            object-position: right center;
+            opacity: 0.22;
+            pointer-events: none;
+            user-select: none;
           }
         }
         @media (max-width: 1023px) {
@@ -206,6 +255,11 @@ export default function Profile() {
           pointer-events: none;
           user-select: none;
           filter: drop-shadow(0 8px 16px rgba(20, 61, 34, 0.08));
+        }
+        @media (max-width: 767px) {
+          .profile-top-leaf-container {
+            display: none !important;
+          }
         }
         @media (min-width: 640px) {
           .profile-top-leaf-container {
@@ -332,6 +386,12 @@ export default function Profile() {
 
             {/* RIGHT: Header + Stacked Details, Stats, and Security Cards */}
             <div className="profile-right-column lg:col-span-8 xl:col-span-8 flex flex-col gap-2.5 sm:gap-3">
+              <img
+                src={profileRightDecor}
+                alt=""
+                aria-hidden="true"
+                className="profile-desktop-right-decor hidden"
+              />
               {/* Welcome Header */}
               <ProfileHeader fullName={profile.fullName} />
 
@@ -344,9 +404,9 @@ export default function Profile() {
 
               {/* 2. Three Statistic Cards (Orders, Wishlist, Addresses) */}
               <ProfileStatCard
-                ordersCount={orders.length || profile.ordersCount}
-                wishlistCount={profile.wishlistCount}
-                addressesCount={profile.addressesCount}
+                ordersCount={orderCount.loading ? "Loading" : orderCount.value === null ? "Unavailable" : orderCount.value}
+                wishlistCount={wishlistCount.loading ? "Loading" : wishlistCount.value === null ? "Unavailable" : wishlistCount.value}
+                addressesCount={addressCount.loading ? "Loading" : addressCount.value === null ? "Unavailable" : addressCount.value}
                 onNavigate={handleNavigate}
               />
 

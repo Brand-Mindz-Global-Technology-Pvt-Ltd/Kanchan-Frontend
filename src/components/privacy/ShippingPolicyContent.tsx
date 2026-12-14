@@ -1,5 +1,3 @@
-import React from "react";
-
 export default function ShippingPolicyContent() {
   return (
     <div className="w-full bg-[#FAF8F0] text-[#344238]">

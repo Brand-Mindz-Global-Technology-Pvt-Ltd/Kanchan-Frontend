@@ -1,4 +1,4 @@
-import React from "react";
+import ImageWithFallback from "../shared/ImageWithFallback";
 
 // ==========================================
 // 1. Interfaces & Types
@@ -67,7 +67,7 @@ export function WishlistProductRow({
         {/* ITEM: Thumbnail */}
         <div className="sm:col-span-2">
           <div className="relative flex h-20 w-20 items-center justify-center overflow-hidden rounded-[16px] border border-[#E8ECE4] bg-[#F6F7F2] p-1.5 shadow-2xs">
-            <img
+            <ImageWithFallback
               src={item.image}
               alt={item.name}
               className="h-full w-full object-cover object-center transition duration-300 group-hover:scale-105"
@@ -174,7 +174,7 @@ export function WishlistProductRow({
         <div className="flex items-start gap-3">
           {/* Thumbnail */}
           <div className="relative flex h-18 w-18 shrink-0 items-center justify-center overflow-hidden rounded-[14px] border border-[#E8ECE4] bg-[#F6F7F2] p-1 shadow-2xs">
-            <img
+            <ImageWithFallback
               src={item.image}
               alt={item.name}
               className="h-full w-full object-cover object-center"

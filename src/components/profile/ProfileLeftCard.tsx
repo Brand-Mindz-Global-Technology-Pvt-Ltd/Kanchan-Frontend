@@ -52,7 +52,46 @@ export default function ProfileLeftCard({
             margin: 0 auto !important;
           }
         }
-      `}</style>
+        @media (max-width: 767px) {
+          #profile-left-card-container {
+            width: 100% !important;
+            max-width: none !important;
+            height: auto !important;
+            min-height: 0 !important;
+            margin: 0 !important;
+            padding: 24px !important;
+            box-sizing: border-box !important;
+            border-radius: 16px !important;
+            background: #06452E !important;
+            overflow: hidden !important;
+          }
+          #profile-green-bg-img {
+            display: none !important;
+          }
+          #profile-left-card-overlay {
+            position: static !important;
+            width: 100% !important;
+            max-width: none !important;
+            height: auto !important;
+            min-height: 0 !important;
+            left: auto !important;
+            right: auto !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            justify-content: flex-start !important;
+          }
+          #profile-left-card-upper-details {
+            transform: none !important;
+          }
+          #profile-left-card-avatar {
+            background: #06452E !important;
+            box-shadow: none !important;
+            padding: 0 !important;
+          }
+          #profile-left-card-quote {
+            display: none !important;
+          }
+        }      `}</style>
 
       {/* 
         Container with Width: 350px, Height: 500px.
@@ -102,11 +141,13 @@ export default function ProfileLeftCard({
         >
           {/* Upper Details Group */}
           <div
+            id="profile-left-card-upper-details"
             className="flex flex-col items-center w-full"
             style={{ transform: "translateY(25px)" }}
           >
             {/* Circular profile avatar with golden border */}
             <div
+              id="profile-left-card-avatar"
               className="relative rounded-full bg-gradient-to-b from-[#F5DE91] via-[#D8AC43] to-[#8D6B1D] shadow-[0_2.5px_10px_rgba(226,190,88,0.3)] flex items-center justify-center shrink-0"
               style={{
                 width: "80px",
@@ -209,7 +250,7 @@ export default function ProfileLeftCard({
           </div>
 
           {/* Bottom Quote: "Let's grow a greener tomorrow" */}
-          <div className="w-full px-2" style={{ marginBottom: "64px" }}>
+          <div id="profile-left-card-quote" className="w-full px-2" style={{ marginBottom: "64px" }}>
             <p
               className="font-normal tracking-wide leading-tight text-center"
               style={{

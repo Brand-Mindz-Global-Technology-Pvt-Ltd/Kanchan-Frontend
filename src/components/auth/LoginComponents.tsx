@@ -250,6 +250,8 @@ export function GoogleSignInButton({
   const [retryCount, setRetryCount] = useState<number>(0);
   const [isKeyboardFocused, setIsKeyboardFocused] = useState<boolean>(false);
   const keyboardIntentRef = useRef<boolean>(false);
+  const googleRequestInFlightRef = useRef<boolean>(false);
+  const googleRequestSequenceRef = useRef<number>(0);
 
   const callbacksRef = useRef({ onSuccess, onError, onStart, onFinish });
   useEffect(() => {
@@ -331,17 +333,21 @@ export function GoogleSignInButton({
         callbacksRef.current.onError(
           "Google sign-in was cancelled before completion. Please try again."
         );
+        callbacksRef.current.onFinish?.();
         return;
       }
 
+      if (googleRequestInFlightRef.current) return;
+      googleRequestInFlightRef.current = true;
+      const requestSequence = ++googleRequestSequenceRef.current;
       callbacksRef.current.onStart?.();
       try {
         const authData = await googleAuthCustomerApi(credential);
-        if (!cancelled) {
+        if (!cancelled && googleRequestSequenceRef.current === requestSequence) {
           callbacksRef.current.onSuccess(authData);
         }
       } catch (err: unknown) {
-        if (!cancelled) {
+        if (!cancelled && googleRequestSequenceRef.current === requestSequence) {
           const msg =
             err instanceof Error
               ? err.message
@@ -349,7 +355,8 @@ export function GoogleSignInButton({
           callbacksRef.current.onError(msg);
         }
       } finally {
-        if (!cancelled) {
+        if (googleRequestSequenceRef.current === requestSequence) {
+          googleRequestInFlightRef.current = false;
           callbacksRef.current.onFinish?.();
         }
       }
@@ -381,6 +388,11 @@ export function GoogleSignInButton({
 
     return () => {
       cancelled = true;
+      googleRequestSequenceRef.current += 1;
+      if (googleRequestInFlightRef.current) {
+        googleRequestInFlightRef.current = false;
+        callbacksRef.current.onFinish?.();
+      }
       clearActiveGoogleCallback(handleCredential);
     };
   }, [clientId, context, containerWidth, retryCount]);

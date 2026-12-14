@@ -46,7 +46,7 @@ export default function CartOrderSummary({
     <>
       <div
         id="cart-order-summary"
-        className="scroll-mt-24 rounded-[20px] border border-[#E6EADF] bg-white p-4.5 sm:p-5.5 shadow-[0_2px_14px_rgba(20,56,38,0.04)] w-full max-w-full min-w-0"
+        className="checkout-summary-card scroll-mt-24 rounded-[22px] border border-[#E6EADF] bg-white p-5 sm:p-6 shadow-[0_4px_20px_rgba(20,56,38,0.06)] w-full max-w-full min-w-0 lg:flex-1 lg:flex lg:flex-col"
       >
         {/* Title */}
         <h3 className="font-serif-heading text-[18px] font-bold text-[#18382B] sm:text-[20px]">
@@ -140,7 +140,7 @@ export default function CartOrderSummary({
               e.preventDefault();
             }
           }}
-          className={`btn-premium mt-3.5 hidden md:flex h-11 w-full items-center justify-center gap-2 rounded-[12px] bg-[#06452E] px-5 text-[12.5px] sm:text-[13px] font-bold uppercase tracking-wider text-white shadow-xs transition ${
+          className={`btn-premium mt-auto hidden md:flex h-12 w-full items-center justify-center gap-2 rounded-[12px] bg-[#06452E] px-6 text-[13px] font-bold uppercase tracking-wider text-white shadow-xs transition ${
             isCheckoutBlocked
               ? "opacity-60 cursor-not-allowed"
               : "cursor-pointer hover:bg-[#043824] active:scale-98"

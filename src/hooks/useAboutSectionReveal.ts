@@ -36,7 +36,7 @@ export function useAboutSectionReveal<T extends HTMLElement = HTMLElement>(
       return;
     }
 
-    const timeouts: NodeJS.Timeout[] = [];
+    const timeouts: ReturnType<typeof setTimeout>[] = [];
     const clearPendingTimeouts = () => {
       timeouts.forEach((t) => clearTimeout(t));
       timeouts.length = 0;

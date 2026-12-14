@@ -1,221 +1,27 @@
-import { useState } from "react";
+import { useEffect, useState } from 'react';
+import { fetchProductReviewsApi, type ProductReviewsResponse } from '../../services/reviewApi';
+import { API_BASE_URL } from '../../services/customerAuth';
 
-const reviews = [
-  {
-    id: 1,
-    name: "Priya Deshmukh",
-    isVerified: true,
-    rating: 5,
-    date: "2 days ago",
-    comment:
-      "Arrived in impeccable shape! Roots were moist and healthy, no broken leaves. After 3 weeks on my desk it's already putting out new growth. Couldn't be happier!",
-  },
-  {
-    id: 2,
-    name: "Dr. Siddharth Verma",
-    isVerified: true,
-    rating: 5,
-    date: "1 week ago",
-    comment:
-      "I kill most plants, but this one survives everything. Perfect for my clinic reception with low natural light. Kanchan packaging is top notch.",
-  },
-  {
-    id: 3,
-    name: "Shweta Nair",
-    isVerified: true,
-    rating: 5,
-    date: "2 weeks ago",
-    comment:
-      "Very handsome specimen and truly pest-free. The ceramic pot matches my Scandinavian aesthetic perfectly. Highly recommend!",
-  },
-];
+function displayName(name: string): string { const parts = name.trim().split(/\s+/); return parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1]?.[0] || ''}.` : parts[0] || 'Customer'; }
 
-const ratingBreakdown = [
-  { stars: 5, pct: 92 },
-  { stars: 4, pct: 6 },
-  { stars: 3, pct: 1.5 },
-  { stars: 2, pct: 0.3 },
-  { stars: 1, pct: 0.2 },
-];
+function Stars({ value, size = 'h-4 w-4' }: { value: number; size?: string }) {
+  const filled = Math.max(0, Math.min(5, Math.round(value)));
+  return <span className="inline-flex items-center gap-0.5" aria-label={`${value.toFixed(1)} out of 5 stars`}>{[1,2,3,4,5].map((n) => <svg key={n} viewBox="0 0 24 24" className={size} fill={n <= filled ? '#F5B301' : 'none'} stroke={n <= filled ? '#F5B301' : '#AAB7AC'} strokeWidth="1.8" aria-hidden="true"><path d="m12 3 2.78 5.63 6.22.9-4.5 4.38 1.06 6.19L12 17.18l-5.56 2.92 1.06-6.19L3 9.53l6.22-.9L12 3Z" strokeLinecap="round" strokeLinejoin="round" /></svg>)}</span>;
+}
 
-export default function ProductReviews() {
-  const [showReviewForm, setShowReviewForm] = useState(false);
-  const [submittedReview, setSubmittedReview] = useState(false);
-
-  return (
-    <section aria-label="Customer Feedback" className="w-full">
-      {/* 2-Column Open Layout matching Figma (No outer card border or panel) */}
-      <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-12 xl:gap-16">
-        {/* Left Column: Overall Rating Summary Card */}
-        <div className="w-full lg:col-span-4">
-          <div className="rounded-[22px] border border-[#E8EDE2] bg-[#FAF8F2] p-6 text-center shadow-[0_4px_20px_rgba(20,56,38,0.06)] sm:p-7">
-            <h3 className="text-[12px] font-bold uppercase tracking-[0.14em] text-[#4D6354]">
-              Customer Feedback
-            </h3>
-
-            {/* Score */}
-            <div className="mt-2 text-[48px] font-bold leading-none tracking-tight text-[#18382B]">
-              4.9
-            </div>
-
-            {/* Stars */}
-            <div className="mt-2.5 flex justify-center gap-1 text-[#F59E0B]">
-              {[...Array(5)].map((_, i) => (
-                <svg
-                  key={i}
-                  viewBox="0 0 20 20"
-                  fill="currentColor"
-                  className="h-4.5 w-4.5"
-                  aria-hidden="true"
-                >
-                  <path
-                    fillRule="evenodd"
-                    d="M10.868 2.884c-.321-.772-1.415-.772-1.736 0l-1.83 4.401-4.753.381c-.833.067-1.171 1.107-.536 1.651l3.62 3.102-1.106 4.637c-.194.813.691 1.456 1.405 1.02L10 15.591l4.069 2.485c.713.436 1.598-.207 1.404-1.02l-1.106-4.637 3.62-3.102c.635-.544.297-1.584-.536-1.65l-4.752-.382-1.831-4.401Z"
-                    clipRule="evenodd"
-                  />
-                </svg>
-              ))}
-            </div>
-
-            <p className="mt-2 text-[11.5px] font-medium text-[#718073]">
-              Based on 1,127 verified buyers
-            </p>
-
-            {/* Rating Breakdown Bars */}
-            <div className="mt-5 space-y-2.5 text-left text-[11px]">
-              {ratingBreakdown.map((row) => (
-                <div key={row.stars} className="flex items-center gap-2.5">
-                  <span className="w-5 font-bold text-[#18382B]">
-                    {row.stars}★
-                  </span>
-                  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#E3E9DC]">
-                    <div
-                      className="h-full rounded-full bg-[#06452E]"
-                      style={{ width: `${row.pct}%` }}
-                    />
-                  </div>
-                  <span className="w-9 text-right font-medium text-[#718073]">
-                    {row.pct}%
-                  </span>
-                </div>
-              ))}
-            </div>
-
-            {/* Write a Review Button */}
-            <button
-              type="button"
-              onClick={() => setShowReviewForm((prev) => !prev)}
-              className="mt-6 w-full cursor-pointer rounded-full border border-[#CCD8C4] bg-white py-2.5 text-[12.5px] font-semibold text-[#18382B] shadow-2xs transition-all hover:border-[#06452E] hover:bg-[#F2F7ED] hover:text-[#06452E]"
-            >
-              Write a Review
-            </button>
-
-            {showReviewForm && (
-              <div className="mt-3.5 rounded-[16px] border border-[#D0DEC4] bg-white p-3.5 text-left shadow-xs">
-                {submittedReview ? (
-                  <p className="text-[12px] font-semibold text-[#1B6E32]">
-                    Thank you! Your review has been submitted for verification.
-                  </p>
-                ) : (
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      setSubmittedReview(true);
-                    }}
-                    className="space-y-2.5 text-[12px]"
-                  >
-                    <input
-                      type="text"
-                      required
-                      placeholder="Your Name"
-                      className="w-full rounded-[10px] border border-[#D0DEC4] p-2 text-[#18382B] focus:border-[#06452E] focus:outline-none"
-                    />
-                    <textarea
-                      required
-                      placeholder="Your review..."
-                      className="w-full rounded-[10px] border border-[#D0DEC4] p-2 text-[#18382B] focus:border-[#06452E] focus:outline-none"
-                      rows={2}
-                    />
-                    <button
-                      type="submit"
-                      className="w-full cursor-pointer rounded-[10px] bg-[#06452E] py-2 font-semibold text-white transition hover:bg-[#043824]"
-                    >
-                      Submit Review
-                    </button>
-                  </form>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Right Column: Individual Verified Reviews with clean subtle divider lines */}
-        <div className="w-full lg:col-span-8">
-          {reviews.map((rev, idx) => (
-            <article
-              key={rev.id}
-              className={`py-6 first:pt-1 ${
-                idx !== reviews.length - 1 ? "border-b border-[#EAEFE5]" : ""
-              }`}
-            >
-              {/* Reviewer Name, Verified Badge & Date Header */}
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <span className="text-[14.5px] font-bold text-[#18382B]">
-                    {rev.name}
-                  </span>
-                  {rev.isVerified && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[#EAF3E7] px-2.5 py-0.5 text-[11px] font-semibold text-[#1E6532]">
-                      <svg
-                        viewBox="0 0 12 12"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        className="h-2.5 w-2.5"
-                        aria-hidden="true"
-                      >
-                        <path
-                          d="m2.5 6 2.5 2.5 5-5"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                      </svg>
-                      Verified Buyer
-                    </span>
-                  )}
-                </div>
-                <span className="text-[12px] font-medium text-[#8EA091]">
-                  {rev.date}
-                </span>
-              </div>
-
-              {/* Rating Stars */}
-              <div className="mt-2 flex items-center gap-0.5 text-[#F59E0B]">
-                {[...Array(rev.rating)].map((_, i) => (
-                  <svg
-                    key={i}
-                    viewBox="0 0 20 20"
-                    fill="currentColor"
-                    className="h-3.5 w-3.5"
-                    aria-hidden="true"
-                  >
-                    <path
-                      fillRule="evenodd"
-                      d="M10.868 2.884c-.321-.772-1.415-.772-1.736 0l-1.83 4.401-4.753.381c-.833.067-1.171 1.107-.536 1.651l3.62 3.102-1.106 4.637c-.194.813.691 1.456 1.405 1.02L10 15.591l4.069 2.485c.713.436 1.598-.207 1.404-1.02l-1.106-4.637 3.62-3.102c.635-.544.297-1.584-.536-1.65l-4.752-.382-1.831-4.401Z"
-                      clipRule="evenodd"
-                    />
-                  </svg>
-                ))}
-              </div>
-
-              {/* Review Text */}
-              <p className="mt-2.5 text-[13.5px] leading-[1.65] text-[#55695C]">
-                &ldquo;{rev.comment}&rdquo;
-              </p>
-            </article>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
+export default function ProductReviews({ productId }: { productId: string }) {
+  const [data, setData] = useState<ProductReviewsResponse | null>(null); const [offset, setOffset] = useState(0); const [loading, setLoading] = useState(true); const [error, setError] = useState<string | null>(null);
+  useEffect(() => { let active = true; setLoading(true); setError(null); setData(null); setOffset(0); fetchProductReviewsApi(productId).then((next) => { if (active) setData(next); }).catch((e) => { if (active) setError(e instanceof Error ? e.message : 'Unable to load reviews'); }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, [productId]);
+  const loadMore = async () => { if (!data || loading) return; setLoading(true); try { const next = await fetchProductReviewsApi(productId, offset + data.reviews.length); setData({ ...next, reviews: [...data.reviews, ...next.reviews] }); setOffset(offset + data.reviews.length); } finally { setLoading(false); } };
+  const reviewCount = data?.summary.reviewCount || 0;
+  return <section className="product-reviews mx-auto mt-6 w-[92%] max-w-[1280px]" aria-label="Customer Reviews and Ratings">
+    <div className="rounded-[20px] bg-white p-5 sm:p-7" style={{ border: 'none', boxShadow: '0 4px 16px rgba(6, 69, 46, 0.10)' }}>
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#E8F0E5] pb-5"><div><h2 className="font-serif-heading text-2xl font-bold text-[#06452E]">Customer Reviews</h2><p className="mt-1 text-sm text-[#718073]">Verified experiences from Kanchan Garden customers</p></div>{data && <div className="flex items-center gap-2"><Stars value={data.summary.averageRating} /><span className="text-sm font-semibold text-[#18382B]">{reviewCount ? data.summary.averageRating.toFixed(1) : 'Not rated'}</span><span className="text-xs text-[#718073]">({reviewCount})</span></div>}</div>
+      {loading && !data ? <p className="mt-6 text-sm text-[#718073]">Loading reviews...</p> : error ? <p className="mt-6 rounded-xl bg-[#FFF3F1] p-4 text-sm text-[#A33A2B]">{error}</p> : !data || reviewCount === 0 ? <p className="mt-6 rounded-xl bg-[#F4F8F1] p-5 text-center text-sm text-[#5E7163]">No reviews yet.</p> : <>
+        <div className="mt-5 max-w-xl space-y-2" aria-label="Rating distribution">{[5,4,3,2,1].map((star) => { const count = data.summary.distribution[String(star) as keyof typeof data.summary.distribution] || 0; const width = reviewCount > 0 ? (count / reviewCount) * 100 : 0; return <div key={star} className="flex items-center gap-2 text-xs text-[#718073]"><span className="w-12 shrink-0">{star} stars</span><div className="product-reviews__rating-track h-2 flex-1 overflow-hidden rounded-full" style={{ backgroundColor: '#E5E7EB' }}><div className="product-reviews__rating-fill h-full rounded-full transition-[width]" style={{ width: `${width}%`, backgroundColor: '#F5B301' }} /></div><span className="w-5 text-right font-medium text-[#5E7163]">{count}</span></div>; })}</div>
+        <div className="mt-6 grid gap-4 md:grid-cols-2">{data.reviews.map((review) => <article key={review.id} className="rounded-[20px] bg-white p-4" style={{ border: 'none', boxShadow: '0 4px 16px rgba(6, 69, 46, 0.10)' }}><div className="flex flex-wrap items-start justify-between gap-2"><div><div className="flex flex-wrap items-center gap-2"><span className="font-semibold text-[#18382B]">{displayName(review.customerName)}</span><span className="rounded-full bg-[#EAF4E8] px-2 py-1 text-[10px] font-semibold text-[#185E28]">Verified Purchase</span></div><div className="mt-2"><Stars value={review.rating} /></div></div><time className="text-xs text-[#718073]">{new Date(review.createdAt).toLocaleDateString('en-IN')}</time></div><p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-[#4F6556]">{review.reviewText}</p>{review.images.length > 0 && <div className="mt-3 flex flex-wrap gap-2">{review.images.map((image) => <img key={image.id} src={`${API_BASE_URL}/api/reviews/${encodeURIComponent(review.id)}/images/${encodeURIComponent(image.id)}`} alt="Customer review" className="h-20 w-20 rounded-lg border border-[#E8F0E5] object-cover" />)}</div>}</article>)}</div>
+        {data.hasMore && <button type="button" onClick={loadMore} className="mt-6 rounded-xl border border-[#BBD7B9] px-4 py-2 text-sm font-semibold text-[#06452E]">{loading ? 'Loading...' : 'Load More Reviews'}</button>}
+      </>}
+    </div>
+  </section>;
 }

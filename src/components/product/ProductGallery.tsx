@@ -63,16 +63,16 @@ function NeutralGalleryPlaceholder({ compact = false }: { compact?: boolean }) {
 }
 
 export interface ProductGalleryProps {
-  product?: BackendProduct;
+  product: BackendProduct;
 }
 
-export default function ProductGallery({ product }: ProductGalleryProps = {}) {
-  const { selectedProduct, isProductWishlisted, toggleWishlist, navigateTo } = useShop();
-  const productName = product ? product.name : selectedProduct.name;
-  const productBadge = product ? product.badge : selectedProduct.badge;
-  const productBadgeBg = (product ? product.badgeBg : selectedProduct.badgeBg) || "#06452E";
+export default function ProductGallery({ product }: ProductGalleryProps) {
+  const { isProductWishlisted, toggleWishlist, navigateTo } = useShop();
+  const productName = product.name;
+  const productBadge = product.badge;
+  const productBadgeBg = product.badgeBg || "#06452E";
 
-  const currentProductId = product?.id || selectedProduct.id;
+  const currentProductId = product.id;
   const isWishlisted = isProductWishlisted(currentProductId);
 
   const handleWishlistClick = async (e: React.MouseEvent) => {
@@ -83,8 +83,15 @@ export default function ProductGallery({ product }: ProductGalleryProps = {}) {
       navigateTo("/login");
       return;
     }
-    const targetProduct = product || selectedProduct;
-    await toggleWishlist(targetProduct);
+    await toggleWishlist({
+      id: product.id,
+      name: product.name,
+      price: product.priceNumeric,
+      originalPrice: Number(String(product.originalPrice).replace(/[^\d.]/g, "")) || undefined,
+      image: product.image,
+      badge: product.badge,
+      description: product.description,
+    });
   };
 
   // Derive all unique, valid database image URLs with primary product.image always first
@@ -119,12 +126,10 @@ export default function ProductGallery({ product }: ProductGalleryProps = {}) {
           appendIfValid(item);
         }
       }
-    } else {
-      appendIfValid(selectedProduct.image);
     }
 
     return resolved;
-  }, [product, selectedProduct.image]);
+  }, [product]);
 
   const primaryImage = galleryImages[0] || "";
 

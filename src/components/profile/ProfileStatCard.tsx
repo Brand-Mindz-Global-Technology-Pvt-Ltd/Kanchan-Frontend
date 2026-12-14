@@ -1,15 +1,15 @@
 interface StatItem {
   id: string;
   title: string;
-  count: number;
+  count: number | string;
   iconType: "orders" | "wishlist" | "addresses";
   href: string;
 }
 
 interface ProfileStatCardProps {
-  ordersCount: number;
-  wishlistCount: number;
-  addressesCount: number;
+  ordersCount: number | string;
+  wishlistCount: number | string;
+  addressesCount: number | string;
   onNavigate: (href: string) => void;
 }
 

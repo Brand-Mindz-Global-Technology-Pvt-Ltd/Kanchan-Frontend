@@ -9,7 +9,7 @@ import Categories from "./Categories";
 import Orders from "./Orders";
 import Customers from "./Customers";
 import Enquiries from "./Enquiries";
-import { mockProducts as initialMockProducts } from "../../data";
+import Reviews from "./Reviews";
 import type { AdminUser } from "../../types/admin";
 import {
   getAdminToken,
@@ -23,7 +23,6 @@ function AdminPanel() {
   const [currentPath, setCurrentPath] = useState(() => {
     return window.location.pathname.toLowerCase() || "/admin";
   });
-  const [mockProducts] = useState(initialMockProducts);
   const [adminUser, setAdminUser] = useState<AdminUser | null>(() => getStoredAdminUser());
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => Boolean(getAdminToken()));
   const [isCheckingAuth, setIsCheckingAuth] = useState<boolean>(true);
@@ -187,6 +186,8 @@ function AdminPanel() {
       return <Orders />;
     } else if (currentPath === "/admin/customers") {
       return <Customers />;
+    } else if (currentPath === "/admin/reviews") {
+      return <Reviews />;
     } else if (currentPath === "/admin/enquiries") {
       return <Enquiries onNavigate={handleNavigate} />;
     }
@@ -201,6 +202,7 @@ function AdminPanel() {
     if (currentPath === "/admin/categories") return "Categories";
     if (currentPath === "/admin/orders") return "Orders";
     if (currentPath === "/admin/customers") return "Customers";
+    if (currentPath === "/admin/reviews") return "Reviews";
     if (currentPath === "/admin/enquiries") return "Enquiries";
     return "Dashboard";
   };

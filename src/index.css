@@ -250,3 +250,31 @@ body {
   box-shadow: 0 0 0 3px rgba(6, 69, 46, 0.14);
 }
 
+
+/* Checkout card alignment: keep the desktop summary equal to the taller main column. */
+@media (min-width: 1024px) {
+  .checkout-main-layout {
+    align-items: stretch !important;
+  }
+
+  .checkout-main-layout > .checkout-main-column,
+  .checkout-main-layout > .checkout-summary-column {
+    align-self: stretch !important;
+    min-height: 0;
+  }
+
+  .checkout-summary-column {
+    display: flex !important;
+    flex-direction: column !important;
+    height: auto !important;
+    max-height: none !important;
+  }
+
+  .checkout-summary-column > .checkout-summary-card {
+    align-self: stretch !important;
+    flex: 1 1 auto !important;
+    height: 100% !important;
+    min-height: 100% !important;
+    max-height: none !important;
+  }
+}

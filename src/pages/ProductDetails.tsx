@@ -4,8 +4,8 @@ import ProductGallery from "../components/product/ProductGallery";
 import ProductInfoBuy from "../components/product/ProductInfoBuy";
 import ProductBenefits from "../components/product/ProductBenefits";
 import ProductCareGuide from "../components/product/ProductCareGuide";
-import ProductBundle from "../components/product/ProductBundle";
 import ProductCompanions from "../components/product/ProductCompanions";
+import ProductReviews from "../components/product/ProductReviews";
 import GreenCommunity from "../components/about/GreenCommunity";
 import AboutEdgeLeaves from "../components/about/AboutEdgeLeaves";
 import AddToBagDrawer from "../components/product/AddToBagDrawer";
@@ -36,7 +36,7 @@ function getQueryProductId(): string {
 }
 
 export default function ProductDetails() {
-  const { addToCart, openBag, setSelectedProductId } = useShop();
+  const { setSelectedProductId } = useShop();
   const [productId, setProductId] = useState<string>(() => getQueryProductId());
   const [product, setProduct] = useState<BackendProduct | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -120,32 +120,6 @@ export default function ProductDetails() {
   useEffect(() => {
     fetchProduct(productId);
   }, [productId, fetchProduct]);
-
-  const handleAddBundleToBag = (
-    items: Array<{
-      id: string;
-      name: string;
-      potSize: string;
-      price: number;
-      originalPrice?: number;
-      image: string;
-      quantity: number;
-    }>
-  ) => {
-    for (const item of items) {
-      addToCart({
-        id: item.id,
-        name: item.name,
-        variant: item.potSize,
-        potType: "Bundle Essential",
-        price: item.price,
-        originalPrice: item.originalPrice,
-        quantity: item.quantity,
-        image: item.image,
-      });
-    }
-    openBag();
-  };
 
   return (
     <div className="w-full bg-[#FCFAF4] text-[#143826]">
@@ -428,19 +402,7 @@ export default function ProductDetails() {
             </div>
           </section>
 
-          {/* SECTION 5: FREQUENTLY BOUGHT TOGETHER BUNDLE */}
-          <section
-            aria-label="Frequently Bought Together"
-            data-scroll-reveal="fade-up"
-            className="relative isolate w-full overflow-hidden py-6 sm:py-8 lg:py-10"
-          >
-            <AboutEdgeLeaves />
-            <div className="relative z-10 mx-auto w-[92%] max-w-[1280px]">
-              <ProductBundle onAddBundleToBag={handleAddBundleToBag} />
-            </div>
-          </section>
-
-          {/* SECTION 6: COMPLEMENTARY GREEN COMPANIONS */}
+          {/* SECTION 5: COMPLEMENTARY GREEN COMPANIONS */}
           <section
             aria-label="Complementary Green Companions"
             data-scroll-reveal="fade-up"
@@ -451,6 +413,8 @@ export default function ProductDetails() {
               <ProductCompanions />
             </div>
           </section>
+
+          <ProductReviews productId={product.id} />
 
           {/* SECTION 7: NEWSLETTER EMAIL BANNER */}
           <div className="mt-8 sm:mt-12 lg:mt-16">

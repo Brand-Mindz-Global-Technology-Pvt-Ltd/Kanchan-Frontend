@@ -1,6 +1,4 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
-import type { Order } from "../types/admin";
-import { mockOrders } from "../data/mockOrders";
 import {
   fetchCartApi,
   addToCartApi,
@@ -19,10 +17,6 @@ import {
 } from "../services/wishlistApi";
 import { getCustomerToken } from "../services/customerAuth";
 import { resolveProductImage } from "../services/productApi";
-import imgMonstera from "../assets/products/img-1.png";
-import imgSnakePlant from "../assets/products/img-2.png";
-import imgPeaceLily from "../assets/products/img-3.png";
-import imgArecaPalm from "../assets/products/img-4.png";
 
 // Programmatic client navigation helper that triggers popstate for custom router
 export function navigateTo(path: string) {
@@ -84,217 +78,6 @@ export interface SavedAddress {
   isDefault: boolean;
 }
 
-// Canonical products catalogue matching all images and visual references
-export const CANONICAL_PRODUCTS: DetailedProduct[] = [
-  {
-    id: "snake-plant-zeylanica",
-    aliases: ["snake-plant-1", "snake-plant-2", "snake-plant", "item-snake-plant"],
-    name: "Snake Plant Zeylanica",
-    subtitle: "Low maintenance",
-    badge: "LOW LIGHT",
-    badgeBg: "#06452E",
-    originalPrice: "₹649",
-    price: "₹549",
-    priceNumeric: 549,
-    rating: 4.9,
-    reviewCount: 1127,
-    image: imgSnakePlant,
-    description:
-      "Known as the mother-in-law's tongue, this hardy succulent features sword-like foliage and filters airborne toxins day and night. Thrives on neglect and drought, making it an ideal companion for beginners or anyone looking for green ambiance with minimal fuss.",
-    light: "low",
-    tag: "Indestructible Hardy Succulent",
-    sizes: [
-      {
-        id: "small",
-        title: "Small",
-        potSize: '4" grower pot',
-        price: "₹399",
-        priceNumeric: 399,
-        originalPrice: "₹499",
-      },
-      {
-        id: "medium",
-        title: "Medium",
-        potSize: '6" grower pot',
-        price: "₹549",
-        priceNumeric: 549,
-        originalPrice: "₹649",
-        tag: "BEST VALUE",
-      },
-      {
-        id: "large",
-        title: "Large Statement",
-        potSize: '8" grower pot',
-        price: "₹899",
-        priceNumeric: 899,
-        originalPrice: "₹1,099",
-      },
-    ],
-  },
-  {
-    id: "monstera-deliciosa",
-    aliases: ["monstera-1", "monstera-2", "monstera", "item-monstera"],
-    name: "Monstera Deliciosa",
-    subtitle: "A tropical beauty",
-    badge: "BEST SELLER",
-    badgeBg: "#06452E",
-    originalPrice: "₹1,099",
-    price: "₹899",
-    priceNumeric: 899,
-    rating: 4.8,
-    reviewCount: 1420,
-    image: imgMonstera,
-    description:
-      "A stunning tropical showpiece famous for its dramatic fenestrated foliage. Purifies indoor air while creating an opulent, serene botanical atmosphere in living rooms and bright spaces.",
-    light: "indirect",
-    tag: "Air Purifying Tropical Icon",
-    sizes: [
-      {
-        id: "small",
-        title: "Small",
-        potSize: '5" grower pot',
-        price: "₹599",
-        priceNumeric: 599,
-        originalPrice: "₹699",
-      },
-      {
-        id: "medium",
-        title: "Medium",
-        potSize: '6" grower pot',
-        price: "₹749",
-        priceNumeric: 749,
-        originalPrice: "₹899",
-      },
-      {
-        id: "large",
-        title: "Large Statement",
-        potSize: '8" grower pot',
-        price: "₹899",
-        priceNumeric: 899,
-        originalPrice: "₹1,099",
-        tag: "BEST VALUE",
-      },
-    ],
-  },
-  {
-    id: "peace-lily-sensation",
-    aliases: ["peace-lily-1", "peace-lily-2", "peace-lily", "item-peace-lily"],
-    name: "Peace Lily Sensation",
-    subtitle: "Purifies indoor air",
-    badge: "FLOWERING",
-    badgeBg: "#5D2811",
-    originalPrice: "₹899",
-    price: "₹699",
-    priceNumeric: 699,
-    rating: 4.7,
-    reviewCount: 890,
-    image: imgPeaceLily,
-    description:
-      "Peace Lily is admired worldwide for its graceful white blooms and broad deep-green leaves. It filters toxins and adds natural humidity, flourishing in medium to indirect light.",
-    light: "indirect",
-    tag: "Flowering Air Purifier",
-    sizes: [
-      {
-        id: "small",
-        title: "Small",
-        potSize: '4" grower pot',
-        price: "₹449",
-        priceNumeric: 449,
-        originalPrice: "₹549",
-      },
-      {
-        id: "medium",
-        title: "Medium",
-        potSize: '6" grower pot',
-        price: "₹699",
-        priceNumeric: 699,
-        originalPrice: "₹899",
-        tag: "BEST VALUE",
-      },
-      {
-        id: "large",
-        title: "Large Statement",
-        potSize: '8" grower pot',
-        price: "₹999",
-        priceNumeric: 999,
-        originalPrice: "₹1,299",
-      },
-    ],
-  },
-  {
-    id: "areca-palm",
-    aliases: ["areca-palm-1", "areca-palm-2", "areca"],
-    name: "Areca Palm",
-    subtitle: "Elegant & fresh",
-    badge: "AIR PURIFYING",
-    badgeBg: "#06452E",
-    originalPrice: "₹1,499",
-    price: "₹1,199",
-    priceNumeric: 1199,
-    rating: 4.7,
-    reviewCount: 650,
-    image: imgArecaPalm,
-    description:
-      "Feathery arching fronds make the Areca Palm an timeless favorite for homes and modern offices. One of NASA's top-rated natural air purifying and humidifying specimens.",
-    light: "bright",
-    tag: "Natural Living Air Filter",
-    sizes: [
-      {
-        id: "small",
-        title: "Small",
-        potSize: '6" grower pot',
-        price: "₹799",
-        priceNumeric: 799,
-        originalPrice: "₹999",
-      },
-      {
-        id: "medium",
-        title: "Medium",
-        potSize: '8" grower pot',
-        price: "₹1,199",
-        priceNumeric: 1199,
-        originalPrice: "₹1,499",
-        tag: "BEST VALUE",
-      },
-      {
-        id: "large",
-        title: "Large Statement",
-        potSize: '10" grower pot',
-        price: "₹1,699",
-        priceNumeric: 1699,
-        originalPrice: "₹2,199",
-      },
-    ],
-  },
-];
-
-export const INITIAL_SAVED_ADDRESSES: SavedAddress[] = [
-  {
-    id: "addr-home",
-    name: "Aditi Sharma",
-    phone: "+91 98451 23456",
-    addressLines:
-      "#402, Green Meadows Enclave, 14th Main, HSR Layout Sector 2, Bangalore, Karnataka",
-    pincode: "560102",
-    routeInfo: "Verified Greenhouse Courier Route (Zone South-1)",
-    tag: "HOME",
-    isDefault: true,
-  },
-  {
-    id: "addr-work",
-    name: "Aditi Sharma (Studio)",
-    phone: "+91 98451 23456",
-    addressLines:
-      "Studio 38, The Greenhouse Hub, Outer Ring Road, Bellandur, Bangalore, Karnataka",
-    pincode: "560103",
-    routeInfo: "Reception delivery accessible 9 AM – 7 PM",
-    tag: "WORK / STUDIO",
-    isDefault: false,
-  },
-];
-
-// Initial cart items (empty by default; populated from database for authenticated customer)
-export const INITIAL_CART_ITEMS: CartProductItem[] = [];
 
 interface ShopContextType {
   cartItems: CartProductItem[];
@@ -330,7 +113,7 @@ interface ShopContextType {
   // Selected Product State
   selectedProductId: string;
   setSelectedProductId: (id: string) => void;
-  selectedProduct: DetailedProduct;
+  selectedProduct: DetailedProduct | null;
   selectProductAndNavigate: (productId: string) => void;
 
   // AddToBag Drawer State
@@ -342,11 +125,7 @@ interface ShopContextType {
   addresses: SavedAddress[];
   selectedAddressId: string;
   setSelectedAddressId: (id: string) => void;
-  selectedAddress: SavedAddress;
-
-  // Orders
-  orders: Order[];
-  addOrder: (order: Order) => void;
+  selectedAddress: SavedAddress | null;
 
   // Navigation
   navigateTo: (path: string) => void;
@@ -381,18 +160,6 @@ interface ShopContextType {
 }
 
 const ShopContext = createContext<ShopContextType | null>(null);
-
-function findProductById(rawId: string): DetailedProduct {
-  const normalized = rawId.toLowerCase().trim();
-  const found = CANONICAL_PRODUCTS.find(
-    (p) =>
-      p.id === normalized ||
-      p.aliases.some((a) => a.toLowerCase() === normalized) ||
-      p.name.toLowerCase().includes(normalized) ||
-      normalized.includes(p.id)
-  );
-  return found || CANONICAL_PRODUCTS[0]; // fallback to Snake Plant
-}
 
 export function ShopProvider({ children }: { children: React.ReactNode }) {
   const [cartItems, setCartItems] = useState<CartProductItem[]>([]);
@@ -532,40 +299,13 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       const saved = sessionStorage.getItem("kanchan_selected_product");
       if (saved) return saved;
     }
-    return "snake-plant-zeylanica";
+    return "";
   });
 
   const [isBagOpen, setIsBagOpen] = useState(false);
-  const [addresses] = useState<SavedAddress[]>(INITIAL_SAVED_ADDRESSES);
-  const [selectedAddressId, setSelectedAddressId] = useState<string>("addr-home");
+  const [addresses] = useState<SavedAddress[]>([]);
+  const [selectedAddressId, setSelectedAddressId] = useState<string>("");
 
-  const [orders, setOrders] = useState<Order[]>(() => {
-    if (typeof window !== "undefined") {
-      const saved = sessionStorage.getItem("kanchan_orders");
-      if (saved) {
-        try {
-          return JSON.parse(saved);
-        } catch {}
-      }
-    }
-    return [...mockOrders];
-  });
-
-  const addOrder = (newOrder: Order) => {
-    setOrders((prev) => {
-      if (prev.some((o) => o.orderNumber === newOrder.orderNumber || o.id === newOrder.id)) {
-        return prev;
-      }
-      const updated = [newOrder, ...prev];
-      if (typeof window !== "undefined") {
-        sessionStorage.setItem("kanchan_orders", JSON.stringify(updated));
-      }
-      return updated;
-    });
-    if (!mockOrders.some((o) => o.orderNumber === newOrder.orderNumber || o.id === newOrder.id)) {
-      mockOrders.unshift(newOrder);
-    }
-  };
 
   // Sync selected product from URL changes
   useEffect(() => {
@@ -598,10 +338,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     navigateTo(`/product-details?id=${productId}`);
   };
 
-  const selectedProduct = findProductById(selectedProductId);
-
-  const selectedAddress =
-    addresses.find((a) => a.id === selectedAddressId) || addresses[0];
+  const selectedProduct: DetailedProduct | null = null;
+  const selectedAddress = addresses.find((a) => a.id === selectedAddressId) || null;
 
   const addToCart: ShopContextType["addToCart"] = async (newItem) => {
     const token = getCustomerToken();
@@ -839,8 +577,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       const optimisticItem: BackendWishlistItem = {
         productId: exactId,
         name: product.name || "Plant",
-        price: product.price || 0,
-        originalPrice: product.originalPrice || product.price || 0,
+        price: typeof product.price === "number" ? product.price : Number(String(product.price || "").replace(/[^\d.]/g, "")) || 0,
+        originalPrice: typeof product.originalPrice === "number" ? product.originalPrice : Number(String(product.originalPrice || product.price || "").replace(/[^\d.]/g, "")) || 0,
         image: product.image || "",
         badge: product.badge || "",
         badgeVariant: product.badgeVariant || "green",
@@ -989,8 +727,6 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         selectedAddressId,
         setSelectedAddressId,
         selectedAddress,
-        orders,
-        addOrder,
         navigateTo,
         wishlistItems,
         isWishlistLoading,

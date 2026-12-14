@@ -13,7 +13,7 @@ export interface BagItemData {
 }
 
 export interface ProductInfoBuyProps {
-  product?: BackendProduct;
+  product: BackendProduct;
   onAddToBag?: (item: BagItemData) => void;
   onBuyNow?: (item: BagItemData) => void;
 }
@@ -22,43 +22,36 @@ export default function ProductInfoBuy({
   product,
   onAddToBag,
   onBuyNow,
-}: ProductInfoBuyProps = {}) {
-  const { selectedProduct, addToCart, openBag, navigateTo } = useShop();
+}: ProductInfoBuyProps) {
+  const { addToCart, openBag, navigateTo } = useShop();
 
   const [quantity, setQuantity] = useState<number>(1);
   const [isAdded, setIsAdded] = useState<boolean>(false);
 
   // Active product fields directly from database product
-  const currentId = product ? product.id : selectedProduct.id;
-  const currentName = product ? product.name : selectedProduct.name;
-  const currentBadge = product ? product.badge : selectedProduct.badge;
-  const currentBadgeBg = (product ? product.badgeBg : selectedProduct.badgeBg) || "#06452E";
-  const currentCategory = product ? product.category : selectedProduct.tag;
-  const currentDescription = product ? product.description : selectedProduct.description;
-  const currentImage = product ? resolveProductImage(product.image) : selectedProduct.image;
+  const currentId = product.id;
+  const currentName = product.name;
+  const currentBadge = product.badge;
+  const currentBadgeBg = product.badgeBg || "#06452E";
+  const currentCategory = product.category;
+  const currentDescription = product.description;
+  const currentImage = resolveProductImage(product.image);
 
   // Actual database selling price directly from API - no pot size logic, no offers
   const sellingPriceNumeric =
-    product && typeof product.priceNumeric === "number" && !isNaN(product.priceNumeric)
+    typeof product.priceNumeric === "number" && !isNaN(product.priceNumeric)
       ? product.priceNumeric
-      : product && product.price
-      ? parseFloat(String(product.price).replace(/[^\d.]/g, "")) || 0
-      : selectedProduct.priceNumeric || 549;
+      : parseFloat(String(product.price).replace(/[^\d.]/g, "")) || 0;
 
   const displayPrice =
-    product && product.price
+    product.price
       ? product.price.startsWith("₹")
         ? product.price
         : `₹${product.price}`
       : `₹${sellingPriceNumeric}`;
 
   // Actual stock quantity directly from API - no hardcoded stock
-  const stockCount =
-    product && typeof product.stock === "number"
-      ? product.stock
-      : typeof selectedProduct.stock === "number"
-      ? selectedProduct.stock
-      : 0;
+  const stockCount = typeof product.stock === "number" ? product.stock : 0;
 
   const isOutOfStock = stockCount <= 0;
 

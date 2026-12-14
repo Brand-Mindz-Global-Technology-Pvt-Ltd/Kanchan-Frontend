@@ -17,6 +17,7 @@ import {
 import BotanicalLeaf from "../components/about/BotanicalLeaf";
 import AboutEdgeLeaves from "../components/about/AboutEdgeLeaves";
 import OrderSuccessModal from "../components/checkout/OrderSuccessModal";
+import PaymentFailureModal from "../components/checkout/PaymentFailureModal";
 import { getCustomerToken } from "../services/customerAuth";
 import { fetchAddressesApi, type CustomerAddress } from "../services/addressApi";
 import {
@@ -162,12 +163,16 @@ export default function Payment() {
   const [placedOrder, setPlacedOrder] = useState<CustomerOrder | null>(null);
   const [orderError, setOrderError] = useState<string | null>(null);
   const [isSuccessModalOpen, setIsSuccessModalOpen] = useState(false);
+  const [isFailureModalOpen, setIsFailureModalOpen] = useState(false);
   const [isVerifyingPayment, setIsVerifyingPayment] = useState(false);
   const [verifiedPaymentStatus, setVerifiedPaymentStatus] =
     useState<CustomerPaymentStatusData | null>(null);
 
   const submitLockRef = useRef<boolean>(false);
   const redirectingRef = useRef<boolean>(false);
+  const failureRedirectTimerRef = useRef<number | null>(null);
+  const handledFailedPaymentRef = useRef<string | null>(null);
+  const handledCancelledPaymentRef = useRef<string | null>(null);
   const [idempotencyKey, setIdempotencyKey] = useState<string>(() => generateIdempotencyKey());
 
   // Unlock submit state if browser restores checkout page via Back/Forward cache
@@ -184,6 +189,14 @@ export default function Payment() {
     return () => window.removeEventListener("pageshow", handlePageShow);
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (failureRedirectTimerRef.current !== null) {
+        window.clearTimeout(failureRedirectTimerRef.current);
+        failureRedirectTimerRef.current = null;
+      }
+    };
+  }, []);
   // Load customer addresses from database
   const loadAddressData = useCallback(async () => {
     const token = getCustomerToken();
@@ -248,12 +261,36 @@ export default function Payment() {
           // Sync cart from MySQL (backend selectively removes only purchased items)
           await reloadCart();
           setIsSuccessModalOpen(true);
+        } else if (
+          statusData.status === "failed" &&
+          statusData.gatewayState?.toUpperCase() === "CANCELLED"
+        ) {
+          // PhonePe cancellation is confirmed only after the authoritative backend
+          // status check. Keep the cart intact and do not show the failure popup.
+          if (handledCancelledPaymentRef.current !== merchantOrderId) {
+            handledCancelledPaymentRef.current = merchantOrderId;
+            setReturnedMerchantOrderId(null);
+            setOrderError(null);
+            window.history.replaceState({}, "", "/payment");
+            navigateTo("/");
+          }
         } else if (statusData.status === "failed") {
-          setOrderError(
-            statusData.failureReason ||
-              "Your online payment was not completed. Your cart items are safe—you can retry payment or use Cash on Delivery."
-          );
           setIdempotencyKey(generateIdempotencyKey());
+          if (handledFailedPaymentRef.current !== merchantOrderId) {
+            handledFailedPaymentRef.current = merchantOrderId;
+            setReturnedMerchantOrderId(null);
+            setOrderError(null);
+            window.history.replaceState({}, "", "/payment");
+            setIsFailureModalOpen(true);
+            if (failureRedirectTimerRef.current !== null) {
+              window.clearTimeout(failureRedirectTimerRef.current);
+            }
+            failureRedirectTimerRef.current = window.setTimeout(() => {
+              failureRedirectTimerRef.current = null;
+              setIsFailureModalOpen(false);
+              navigateTo("/");
+            }, 2000);
+          }
         }
       } catch (err: unknown) {
         if (err instanceof OrderApiError) {
@@ -267,7 +304,7 @@ export default function Payment() {
         setIsVerifyingPayment(false);
       }
     },
-    [reloadCart]
+    [navigateTo, reloadCart]
   );
 
   useEffect(() => {
@@ -721,28 +758,6 @@ export default function Payment() {
                         )}
                       </p>
                     </div>
-                  ) : verifiedPaymentStatus?.status === "failed" ? (
-                    <div className="space-y-2 text-[12.5px] text-[#9B1C1C]">
-                      <p className="font-bold">
-                        Payment Failed ({verifiedPaymentStatus.merchantOrderId})
-                      </p>
-                      <p className="text-[12px]">
-                        {verifiedPaymentStatus.failureReason ||
-                          "No amount was captured for this order. Your cart items remain preserved."}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setReturnedMerchantOrderId(null);
-                          setVerifiedPaymentStatus(null);
-                          setOrderError(null);
-                          window.history.replaceState({}, "", "/payment");
-                        }}
-                        className="cursor-pointer rounded-[8px] bg-[#9B1C1C] px-3 py-1.5 text-[11.5px] font-semibold text-white hover:bg-[#7F1D1D]"
-                      >
-                        Try Payment Again
-                      </button>
-                    </div>
                   ) : (
                     <div className="space-y-2 text-[12.5px] text-[#92400E]">
                       <p className="font-bold">
@@ -1079,6 +1094,7 @@ export default function Payment() {
       </div>
 
       {/* Premium Order Confirmation Celebration Popup */}
+      <PaymentFailureModal isOpen={isFailureModalOpen} />
       <OrderSuccessModal
         isOpen={isSuccessModalOpen}
         orderId={placedOrder?.orderNumber || verifiedPaymentStatus?.merchantOrderId || ""}

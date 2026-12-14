@@ -1,5 +1,5 @@
 import { getAdminToken } from "./adminAuth";
-import type { AdminOrder, AdminOrderItem } from "./adminOrderApi";
+import type { AdminOrder } from "./adminOrderApi";
 import type { CustomerAddress } from "./addressApi";
 
 // API Base URL - defaults to http://localhost:5000 as configured across admin services

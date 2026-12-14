@@ -1,37 +1,34 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
-import { useShop, CANONICAL_PRODUCTS } from "../context/ShopContext";
+import { useShop } from "../context/ShopContext";
+import ProductImage from "../components/product/ProductImage";
 import AboutEdgeLeaves from "../components/about/AboutEdgeLeaves";
 import { getCustomerToken } from "../services/customerAuth";
+import { fetchMyReviewsApi, type ProductReview } from "../services/reviewApi";
+import ReviewFormModal from "../components/reviews/ReviewFormModal";
 import {
   fetchCustomerOrdersApi,
+  downloadOrderInvoiceApi,
   type CustomerOrder,
   type OrderStatus,
   type PaymentMethod,
   type PaymentStatus,
 } from "../services/orderApi";
-import imgMonstera from "../assets/products/img-1.png";
 
-// Helper to look up canonical product thumbnail
-function getProductThumbnail(productId: string, productName: string, itemImage?: string): string {
-  if (itemImage && (itemImage.startsWith("http") || itemImage.startsWith("/assets") || itemImage.startsWith("data:"))) {
-    return itemImage;
-  }
-
-  const normId = (productId || "").toLowerCase();
-  const normName = (productName || "").toLowerCase();
-
-  const found = CANONICAL_PRODUCTS.find(
-    (p) =>
-      p.id.toLowerCase() === normId ||
-      p.aliases.some((a) => a.toLowerCase() === normId) ||
-      normName.includes(p.name.toLowerCase()) ||
-      p.name.toLowerCase().includes(normName)
-  );
-
-  return found ? found.image : imgMonstera;
+// Use only the image persisted with the order item. ProductImage renders a neutral placeholder when absent.
+function getProductThumbnail(_productId: string, _productName: string, itemImage?: string): string | undefined {
+  return itemImage?.trim() || undefined;
 }
 
 // Helper for date formatting
+type OrderFilter = "all" | "toDeliver" | "cancelled" | "delivered";
+
+const toDeliverStatuses: OrderStatus[] = ["pending", "confirmed", "processing", "shipped"];
+
+function isInvoiceEligible(order: CustomerOrder): boolean {
+  if (order.orderStatus === "cancelled" || order.orderStatus === "payment_failed") return false;
+  if (order.paymentStatus === "failed" || order.paymentStatus === "refunded") return false;
+  return order.paymentMethod === "cod" || (order.paymentMethod === "online" && order.paymentStatus === "paid");
+}
 function formatOrderDate(dateString: string): string {
   try {
     const d = new Date(dateString);
@@ -99,7 +96,7 @@ function CompactStatusTracker({ status }: { status: OrderStatus }) {
                       : "bg-[#F3F5F1] border border-[#D5DDD2] text-[#8C9E91]"
                   }`}
                 >
-                  {isCompleted ? "✓" : isCurrent ? "●" : idx + 1}
+                  {isCompleted ? <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden="true"><path d="m5 12 4 4L19 6" strokeLinecap="round" strokeLinejoin="round" /></svg> : isCurrent ? <span className="h-2 w-2 rounded-full bg-current" aria-hidden="true" /> : idx + 1}
                 </div>
                 <span
                   className={`mt-1 text-[10px] sm:text-[11px] whitespace-nowrap ${
@@ -137,8 +134,12 @@ export default function MyOrders() {
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isGuest, setIsGuest] = useState(false);
-  const [selectedStatusTab, setSelectedStatusTab] = useState<string>("all");
+  const [selectedStatusTab, setSelectedStatusTab] = useState<OrderFilter>("all");
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
+  const [invoiceLoadingOrderId, setInvoiceLoadingOrderId] = useState<string | null>(null);
+  const [myReviews, setMyReviews] = useState<ProductReview[]>([]);
+  const [reviewTarget, setReviewTarget] = useState<{ orderId: string; orderItemId: number; productId: string; productName: string; image?: string } | null>(null);
+  const [reviewNotice, setReviewNotice] = useState<string | null>(null);
 
   // Load orders for authenticated customer
   const loadOrders = useCallback(async () => {
@@ -165,15 +166,45 @@ export default function MyOrders() {
 
   useEffect(() => {
     loadOrders();
+    if (getCustomerToken()) fetchMyReviewsApi().then(setMyReviews).catch(() => undefined);
   }, [loadOrders]);
 
   const toggleDetails = (orderId: string) => {
     setExpandedOrderId((prev) => (prev === orderId ? null : orderId));
   };
 
+  const downloadInvoice = useCallback(async (order: CustomerOrder) => {
+    if (invoiceLoadingOrderId || !isInvoiceEligible(order)) return;
+    setInvoiceLoadingOrderId(order.id);
+    try {
+      const { blob, fileName } = await downloadOrderInvoiceApi(order.id);
+      const objectUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = objectUrl;
+      anchor.download = fileName || `Kanchan-Garden-INV-${order.orderNumber}.pdf`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Unable to download invoice";
+      window.alert(message);
+    } finally {
+      setInvoiceLoadingOrderId(null);
+    }
+  }, [invoiceLoadingOrderId]);
   const filteredOrders = useMemo(() => {
-    if (selectedStatusTab === "all") return orders;
-    return orders.filter((o) => o.orderStatus === selectedStatusTab);
+    switch (selectedStatusTab) {
+      case "toDeliver":
+        return orders.filter((order) => toDeliverStatuses.includes(order.orderStatus));
+      case "cancelled":
+        return orders.filter((order) => order.orderStatus === "cancelled");
+      case "delivered":
+        return orders.filter((order) => order.orderStatus === "delivered");
+      case "all":
+      default:
+        return orders;
+    }
   }, [orders, selectedStatusTab]);
 
   const getStatusBadge = (status: OrderStatus) => {
@@ -256,7 +287,7 @@ export default function MyOrders() {
   };
 
   return (
-    <div className="relative isolate min-h-screen w-full bg-[#FAF7F0] text-[#143826] overflow-x-hidden">
+    <div className="relative isolate min-h-screen w-full bg-[#F0F5EB] text-[#143826] overflow-x-hidden">
       {/* Font styles */}
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
@@ -343,6 +374,7 @@ export default function MyOrders() {
           </div>
         )}
 
+        {reviewNotice && <div className="mb-4 rounded-[14px] border border-[#BBD7B9] bg-[#EAF4E8] p-3 text-sm text-[#185E28]">{reviewNotice}</div>}
         {/* ERROR BANNER */}
         {loadError && (
           <div className="mb-4 flex items-center justify-between rounded-[14px] border border-[#F5C2C7] bg-[#FDF2F2] p-4 text-[13px] text-[#842029]">
@@ -361,13 +393,10 @@ export default function MyOrders() {
         {!isGuest && (
           <div className="mb-5 flex flex-wrap gap-2">
             {[
-              { id: "all", label: "All Orders" },
-              { id: "confirmed", label: "Confirmed" },
-              { id: "pending", label: "Pending" },
-              { id: "processing", label: "Processing" },
-              { id: "shipped", label: "Shipped" },
-              { id: "delivered", label: "Delivered" },
-              { id: "cancelled", label: "Cancelled" },
+              { id: "all" as const, label: "All Orders" },
+              { id: "toDeliver" as const, label: "To Deliver" },
+              { id: "cancelled" as const, label: "Cancelled" },
+              { id: "delivered" as const, label: "Delivered" },
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -428,7 +457,11 @@ export default function MyOrders() {
                 <p className="mt-1 text-[13px] text-[#637C6A]">
                   {selectedStatusTab === "all"
                     ? "You haven't placed any orders yet. Discover our climate-acclimatized plants to begin your indoor garden!"
-                    : `No orders found in the ${selectedStatusTab} category.`}
+                    : selectedStatusTab === "toDeliver"
+                    ? "You have no active deliveries right now."
+                    : selectedStatusTab === "cancelled"
+                    ? "You have no cancelled orders."
+                    : "You have no delivered orders yet."}
                 </p>
                 <button
                   type="button"
@@ -448,8 +481,9 @@ export default function MyOrders() {
                     order.items && order.items.length > 0
                       ? order.items
                       : (order.products || []).map((p) => ({
-                          productId: p.productId,
-                          productName: p.productName,
+                           id: undefined,
+                           productId: p.productId,
+                           productName: p.productName,
                           quantity: p.quantity,
                           price: p.price,
                           totalPrice: p.price * p.quantity,
@@ -461,19 +495,19 @@ export default function MyOrders() {
                   return (
                     <div
                       key={order.id}
-                      className="rounded-[16px] border border-[#E8E4DA] bg-white shadow-[0_2px_6px_rgba(0,0,0,0.03)] hover:border-[#D5D0C5] transition-all overflow-hidden"
+                      className="overflow-hidden rounded-[20px] border border-[#D5DFD3] bg-[#FFFFFF] shadow-[0_4px_16px_rgba(6,69,46,0.10)] transition-all hover:border-[#C0D1BE] hover:shadow-[0_6px_20px_rgba(6,69,46,0.14)]"
                     >
                       {/* 1. Header: Order ID, Date, Payment Method on left, Status on right */}
-                      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-5 sm:py-3.5 border-b border-[#F2EFE8] text-[12.5px] bg-[#FAF8F3]/40">
+                      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-5 sm:py-3.5 border-b border-[#D5DFD3] bg-[#F4F8F1] text-[12.5px]">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-mono font-bold text-[#06452E]">
                             #{order.orderNumber}
                           </span>
-                          <span className="text-[#C4C9BF]">•</span>
+                          <span className="text-[#C4C9BF]">{"\u2022"}</span>
                           <span className="text-[#718073]">
                             {formatOrderDate(order.orderDate)}
                           </span>
-                          <span className="text-[#C4C9BF]">•</span>
+                          <span className="text-[#C4C9BF]">{"\u2022"}</span>
                           <span className="rounded-full bg-[#EAF4E8] px-2 py-0.5 text-[10.5px] font-semibold text-[#185E28]">
                             {order.paymentMethod === "cod"
                               ? "Cash on Delivery"
@@ -490,7 +524,7 @@ export default function MyOrders() {
                         {orderItemsList.map((item, idx) => (
                           <div key={idx} className="flex items-center gap-3.5 sm:gap-4">
                             {/* Consistent product thumbnail */}
-                            <img
+                            <ProductImage
                               src={getProductThumbnail(
                                 item.productId,
                                 item.productName,
@@ -508,36 +542,53 @@ export default function MyOrders() {
                               <p className="mt-1 text-[12px] text-[#718073]">
                                 Qty: <span className="font-medium text-[#18382B]">{item.quantity}</span>
                                 <span className="mx-2 text-[#C4C9BF]">|</span>
-                                <span>₹{item.price.toLocaleString("en-IN")} each</span>
+                                <span>{"\u20B9"}{item.price.toLocaleString("en-IN")} each</span>
                               </p>
                             </div>
+                              {order.orderStatus === "delivered" && item.id && (() => { const existing = myReviews.find((review) => review.orderId === order.id && review.productId === item.productId); return existing ? <span className="shrink-0 rounded-full bg-[#EAF4E8] px-2 py-1 text-[10px] font-semibold text-[#185E28]">{existing.status === "pending" ? "Pending Approval" : existing.status === "approved" ? "Approved" : "Rejected"}</span> : <button type="button" onClick={() => setReviewTarget({ orderId: order.id, orderItemId: item.id!, productId: item.productId, productName: item.productName, image: item.image })} className="shrink-0 rounded-lg border border-[#BBD7B9] bg-[#F4F8F1] px-2.5 py-1.5 text-[10.5px] font-bold text-[#06452E]">Write Review</button>; })()}
                           </div>
                         ))}
                       </div>
 
                       {/* 3. Bottom Footer Row: TOTAL amount left, View Details right */}
-                      <div className="flex items-center justify-between px-4 py-3 sm:px-5 sm:py-3.5 border-t border-[#F2EFE8] bg-[#FAF8F3]/60">
+                      <div className="flex items-center justify-between px-4 py-3 sm:px-5 sm:py-3.5 border-t border-[#D5DFD3] bg-[#FFFFFF]">
                         <div className="flex items-baseline gap-1.5">
                           <span className="text-[12px] text-[#718073]">Order Total:</span>
                           <span className="font-serif-heading font-bold text-[16px] sm:text-[17px] text-[#06452E]">
-                            ₹{order.totalAmount.toLocaleString("en-IN")}
+                            {"\u20B9"}{order.totalAmount.toLocaleString("en-IN")}
                           </span>
                         </div>
 
-                        {/* View Details action */}
-                        <button
-                          type="button"
-                          onClick={() => toggleDetails(order.id)}
-                          className="cursor-pointer text-[12px] font-semibold text-[#06452E] hover:underline flex items-center gap-1"
-                        >
-                          <span>{isExpanded ? "Hide Details" : "View Details"}</span>
-                          <span className="text-[9px]">{isExpanded ? "▲" : "▼"}</span>
-                        </button>
+                                                <div className="flex flex-wrap items-center justify-end gap-2">
+                          {isInvoiceEligible(order) && (
+                            <button
+                              type="button"
+                              onClick={() => downloadInvoice(order)}
+                              disabled={invoiceLoadingOrderId !== null}
+                              className="inline-flex cursor-pointer items-center gap-1.5 rounded-[10px] border border-[#BBD7B9] bg-[#F4F8F1] px-3.5 py-2 text-[11.5px] font-bold text-[#06452E] shadow-xs transition hover:bg-[#EAF4E8] disabled:cursor-not-allowed disabled:opacity-60"
+                              aria-label={`Download invoice for ${order.orderNumber}`}
+                            >
+                              <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                                <path d="M12 3v12m0 0 4-4m-4 4-4-4M5 21h14" strokeLinecap="round" strokeLinejoin="round" />
+                              </svg>
+                              <span>{invoiceLoadingOrderId === order.id ? "Preparing..." : "Download Invoice"}</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => toggleDetails(order.id)}
+                            className="inline-flex cursor-pointer items-center gap-1.5 rounded-[10px] bg-[#06452E] px-3.5 py-2 text-[11.5px] font-bold text-white shadow-[0_3px_10px_rgba(6,69,46,0.18)] transition hover:bg-[#043824]"
+                            aria-expanded={isExpanded}
+                          >
+                            <span>{isExpanded ? "Hide Details" : "View Details"}</span>
+                            <svg viewBox="0 0 24 24" className={`h-3.5 w-3.5 transition-transform ${isExpanded ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m6 9 6 6 6-6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                          </button>
+                        </div>
                       </div>
 
                       {/* 4. Collapsible Details: Tracking and Delivery Address */}
                       {isExpanded && (
-                        <div className="px-4 pb-4 pt-3 sm:px-5 sm:pb-5 border-t border-[#F2EFE8] bg-[#FAF8F3]/20 space-y-3 animate-fadeIn">
+                        <div className="px-4 pb-4 pt-3 sm:px-5 sm:pb-5 border-t border-[#D5DFD3] bg-[#F4F8F1]/45 space-y-3 animate-fadeIn">
                           <div className="rounded-[10px] bg-white border border-[#E8E4DA] p-3 sm:p-4 shadow-xs">
                             <CompactStatusTracker status={order.orderStatus} />
                           </div>
@@ -594,7 +645,7 @@ export default function MyOrders() {
                                 <div className="flex justify-between">
                                   <span>Delivery Fee:</span>
                                   <span className="font-semibold text-[#185E28]">
-                                    {order.deliveryFee === 0 ? "FREE" : `₹${order.deliveryFee}`}
+                                    {order.deliveryFee === 0 ? "FREE" : `${"\u20B9"}${order.deliveryFee}`}
                                   </span>
                                 </div>
                               </div>
@@ -609,6 +660,7 @@ export default function MyOrders() {
             )}
           </>
         )}
+      {reviewTarget && <ReviewFormModal {...reviewTarget} onClose={() => setReviewTarget(null)} onSubmitted={(review) => { setMyReviews((prev) => [...prev, review]); setReviewTarget(null); setReviewNotice("Review submitted successfully. It is awaiting admin approval."); }} />}
       </div>
     </div>
   );

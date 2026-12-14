@@ -1,0 +1,4 @@
+export const API_BASE_URL = ((typeof import.meta !== "undefined" && import.meta.env?.VITE_API_URL) || "http://localhost:5000").replace(/\/+$/, "");
+export const PRODUCTION_API_BASE_URL = "https://api.organicterracegarden.com";
+export function getImageSources(imagePath?: string): string[] { const value=imagePath?.trim(); if(!value)return []; if(/^(data:|blob:)/i.test(value))return [value]; const configuredPrefix=`${API_BASE_URL}/uploads/`; const path=value.startsWith(configuredPrefix)?value.slice(API_BASE_URL.length):value.startsWith("/uploads/")?value:value.startsWith("uploads/")?`/${value}`:null; if(/^https?:/i.test(value))return [value]; if(!path)return [value]; return [...new Set([`${API_BASE_URL}${path}`,`${PRODUCTION_API_BASE_URL}${path}`])]; }
+export function resolveImageUrl(imagePath?: string): string { return getImageSources(imagePath)[0] || ""; }
