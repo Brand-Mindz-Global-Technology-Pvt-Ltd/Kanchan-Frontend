@@ -57,6 +57,7 @@ export interface DetailedProduct {
 
 export interface CartProductItem {
   id: string;
+  variantId?: string;
   name: string;
   variant: string;
   potType: string;
@@ -88,6 +89,7 @@ interface ShopContextType {
   isCartAuthenticated: boolean;
   addToCart: (item: {
     id: string;
+    variantId?: string;
     name: string;
     variant: string;
     potType?: string;
@@ -96,8 +98,8 @@ interface ShopContextType {
     quantity: number;
     image: string;
   }) => void;
-  updateQuantity: (id: string, delta: number, variant?: string) => void;
-  removeItem: (id: string, variant?: string) => void;
+  updateQuantity: (id: string, delta: number, variantId?: string, variant?: string, potType?: string) => void;
+  removeItem: (id: string, variantId?: string, variant?: string, potType?: string) => void;
   clearCart: () => void;
   subtotal: number;
   totalSavings: number;
@@ -233,6 +235,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
 
       const mapped: CartProductItem[] = summary.items.map((item) => ({
         id: item.productId,
+        variantId: item.variantId,
         name: item.name,
         variant: item.variant || "Standard",
         potType: item.potType || "Care Essential",
@@ -355,7 +358,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     // Optimistic UI update
     setCartItems((prev) => {
       const existingIdx = prev.findIndex(
-        (i) => i.id === newItem.id && i.variant === newItem.variant
+        (i) => i.id === newItem.id && i.variantId === newItem.variantId && i.potType === (newItem.potType || "Care Essential")
       );
       if (existingIdx > -1) {
         const copy = [...prev];
@@ -369,6 +372,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         ...prev,
         {
           id: newItem.id,
+          variantId: newItem.variantId,
           name: newItem.name,
           variant: newItem.variant,
           potType: newItem.potType || "Care Essential",
@@ -384,6 +388,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     try {
       const summary = await addToCartApi({
         productId: newItem.id,
+        variantId: newItem.variantId,
         quantity: newItem.quantity,
         variant: newItem.variant,
         potType: newItem.potType,
@@ -391,6 +396,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       if (currentMutationSeq !== mutationSeqRef.current) return;
       const mapped = summary.items.map((item) => ({
         id: item.productId,
+        variantId: item.variantId,
         name: item.name,
         variant: item.variant || "Standard",
         potType: item.potType || "Care Essential",
@@ -410,10 +416,10 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const updateQuantity = async (id: string, delta: number, variant?: string) => {
+  const updateQuantity = async (id: string, delta: number, variantId?: string, variant?: string, potType?: string) => {
     const token = getCustomerToken();
     const targetItem = cartItems.find((i) =>
-      variant ? i.id === id && i.variant === variant : i.id === id
+      i.id === id && i.variantId === variantId && i.potType === (potType || i.potType) && (variantId || i.variant === variant)
     );
     if (!targetItem) return;
 
@@ -423,9 +429,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     setCartItems((prev) =>
       prev
         .map((item) => {
-          const isMatch = variant
-            ? item.id === id && item.variant === variant
-            : item.id === id;
+          const isMatch = item.id === id && item.variantId === variantId && item.potType === (potType || item.potType) && (variantId || item.variant === variant);
           if (isMatch) {
             return nextQty > 0 ? { ...item, quantity: nextQty } : null;
           }
@@ -445,11 +449,13 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         productId: id,
         quantity: nextQty,
         variant,
+          variantId,
         potType: targetItem.potType,
       });
       if (currentMutationSeq !== mutationSeqRef.current) return;
       const mapped = summary.items.map((item) => ({
         id: item.productId,
+        variantId: item.variantId,
         name: item.name,
         variant: item.variant || "Standard",
         potType: item.potType || "Care Essential",
@@ -469,19 +475,17 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const removeItem = async (id: string, variant?: string) => {
+  const removeItem = async (id: string, variantId?: string, variant?: string, potType?: string) => {
     const token = getCustomerToken();
     const targetItem = cartItems.find((i) =>
-      variant ? i.id === id && i.variant === variant : i.id === id
+      i.id === id && i.variantId === variantId && i.potType === (potType || i.potType) && (variantId || i.variant === variant)
     );
 
     // Optimistic UI update
     setCartItems((prev) =>
       prev.filter((item) => {
-        if (variant) {
-          return !(item.id === id && item.variant === variant);
-        }
-        return item.id !== id;
+        const isMatch = item.id === id && item.variantId === variantId && item.potType === (potType || item.potType) && (variantId || item.variant === variant);
+        return !isMatch;
       })
     );
 
@@ -493,6 +497,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
 
     try {
       const summary = await removeCartItemApi({
+          variantId,
         productId: id,
         variant,
         potType: targetItem?.potType,
@@ -500,6 +505,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       if (currentMutationSeq !== mutationSeqRef.current) return;
       const mapped = summary.items.map((item) => ({
         id: item.productId,
+        variantId: item.variantId,
         name: item.name,
         variant: item.variant || "Standard",
         potType: item.potType || "Care Essential",
@@ -578,7 +584,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         productId: exactId,
         name: product.name || "Plant",
         price: typeof product.price === "number" ? product.price : Number(String(product.price || "").replace(/[^\d.]/g, "")) || 0,
-        originalPrice: typeof product.originalPrice === "number" ? product.originalPrice : Number(String(product.originalPrice || product.price || "").replace(/[^\d.]/g, "")) || 0,
+        ...(typeof product.originalPrice === "number" ? { originalPrice: product.originalPrice } : {}),
         image: product.image || "",
         badge: product.badge || "",
         badgeVariant: product.badgeVariant || "green",

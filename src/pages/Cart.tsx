@@ -28,12 +28,12 @@ export default function Cart() {
 
   useScrollReveal([cartItems.length]);
 
-  const handleUpdateQuantity = (id: string, delta: number) => {
-    updateQuantity(id, delta);
+  const handleUpdateQuantity = (item: typeof cartItems[number], delta: number) => {
+    updateQuantity(item.id, delta, item.variantId, item.variant, item.potType);
   };
 
-  const handleRemove = (id: string) => {
-    removeItem(id);
+  const handleRemove = (item: typeof cartItems[number]) => {
+    removeItem(item.id, item.variantId, item.variant, item.potType);
   };
 
   const handleSaveForLater = (id: string) => {
@@ -263,7 +263,7 @@ export default function Cart() {
                 <div className="divide-y divide-[#F0F4EC]">
                   {cartItems.map((item) => (
                     <CartItemCard
-                      key={`${item.id}-${item.variant}`}
+                      key={`${item.id}-${item.variantId || `label:${item.variant}`}-${item.potType}`}
                       item={item}
                       onUpdateQuantity={handleUpdateQuantity}
                       onRemove={handleRemove}

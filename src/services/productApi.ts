@@ -3,6 +3,24 @@ import { API_BASE_URL, getImageSources, resolveImageUrl } from "./imageUrl";
 export { API_BASE_URL, PRODUCTION_API_BASE_URL } from "./imageUrl";
 
 
+
+export type VariantType = "None" | "Size" | "Weight" | "Volume";
+export interface ProductVariant {
+  id: string;
+  productId: string;
+  label: string;
+  price: number;
+  originalPrice?: number;
+  stock: number;
+  sortOrder: number;
+}
+export interface ProductVariantInput {
+  id?: string;
+  label: string;
+  price: number;
+  originalPrice?: number;
+  stock: number;
+}
 export interface BackendProduct {
   id: string;
   name: string;
@@ -19,9 +37,38 @@ export interface BackendProduct {
   category: string;
   light: string;
   stock: number;
+  variantType: VariantType;
+  variants: ProductVariant[];
   description: string;
 }
 
+export function validateVariantInputs(type: VariantType, variants: ProductVariantInput[]): string | null {
+  if (type === "None") return null;
+  if (variants.length === 0) return "Add at least one variant.";
+  const labels = new Set<string>();
+  for (const [index, variant] of variants.entries()) {
+    const label = variant.label.trim();
+    if (!label) return `Variant ${index + 1}: label is required.`;
+    const normalized = label.toLocaleLowerCase();
+    if (labels.has(normalized)) return `Variant ${index + 1}: labels must be unique.`;
+    labels.add(normalized);
+    if (!Number.isFinite(variant.price) || variant.price <= 0) return `Variant ${index + 1}: selling price must be greater than 0.`;
+    if (variant.originalPrice !== undefined && (!Number.isFinite(variant.originalPrice) || variant.originalPrice < variant.price)) return `Variant ${index + 1}: original price must be at least the selling price.`;
+    if (!Number.isInteger(variant.stock) || variant.stock < 0) return `Variant ${index + 1}: stock must be a non-negative whole number.`;
+  }
+  return null;
+}
+
+export function deriveVariantBaseFields(variants: ProductVariantInput[]): { price: number; stock: number } {
+  const validPrices = variants.filter((variant) => variant.stock > 0 && Number.isFinite(variant.price) && variant.price > 0).map((variant) => variant.price);
+  const fallbackPrices = variants.filter((variant) => Number.isFinite(variant.price) && variant.price > 0).map((variant) => variant.price);
+  return { price: (validPrices.length || fallbackPrices.length) ? Math.min(...(validPrices.length ? validPrices : fallbackPrices)) : 0, stock: variants.reduce((total, variant) => total + (Number.isFinite(variant.stock) ? variant.stock : 0), 0) };
+}
+export function getVariantPricing(variant: ProductVariant | undefined, fallbackPrice: number): { sellingPrice: number; originalPrice?: number; discountPercent: number } {
+  const sellingPrice = variant ? variant.price : fallbackPrice;
+  const originalPrice = variant?.originalPrice && variant.originalPrice > sellingPrice ? variant.originalPrice : undefined;
+  return { sellingPrice, originalPrice, discountPercent: originalPrice ? Math.round(((originalPrice - sellingPrice) / originalPrice) * 100) : 0 };
+}
 export interface ProductsApiResponse {
   success: boolean;
   count?: number;
@@ -164,6 +211,8 @@ export interface CreateProductInput {
   category: string;
   light?: string;
   stock?: number;
+  variantType?: VariantType;
+  variants?: ProductVariantInput[];
   description?: string;
 }
 

@@ -24,7 +24,7 @@ export default function ProductCompanions() {
             id: p.id,
             name: p.name,
             subtitle: p.subtitle || "",
-            originalPrice: p.originalPrice || p.price,
+            ...(p.originalPrice ? { originalPrice: p.originalPrice } : {}),
             price: p.price,
             rating:
               typeof p.rating === "number" && Number.isFinite(p.rating)

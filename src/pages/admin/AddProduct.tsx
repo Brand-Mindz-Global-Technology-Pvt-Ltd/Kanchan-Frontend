@@ -9,6 +9,8 @@ import {
 } from "../../services/productApi";
 import type { Product } from "../../types/admin";
 import ProductImage from "../../components/product/ProductImage";
+import ProductVariantsEditor from "../../components/admin/ProductVariantsEditor";
+import { validateVariantInputs, deriveVariantBaseFields, type ProductVariantInput, type VariantType } from "../../services/productApi";
 
 const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB
@@ -33,6 +35,8 @@ function AddProduct({ onNavigate, onAdd }: AddProductProps) {
     category: PRODUCT_CATEGORY_OPTIONS[0]?.name || "Indoor & Outdoor Plants",
     light: "Indirect Light",
     stock: 0,
+    variantType: "None" as VariantType,
+    variants: [] as ProductVariantInput[],
     description: "",
   });
 
@@ -112,11 +116,12 @@ function AddProduct({ onNavigate, onAdd }: AddProductProps) {
       setErrorMessage("Product description is required.");
       return;
     }
-    if (!formData.priceNumeric || formData.priceNumeric <= 0) {
+    if (formData.variantType !== "None") { const variantError = validateVariantInputs(formData.variantType, formData.variants); if (variantError) { setErrorMessage(variantError); return; } }
+    if (formData.variantType === "None" && (!formData.priceNumeric || formData.priceNumeric <= 0)) {
       setErrorMessage("Selling price must be greater than 0.");
       return;
     }
-    if (formData.stock < 0) {
+    if (formData.variantType === "None" && (formData.stock < 0 || !Number.isInteger(formData.stock))) {
       setErrorMessage("Stock quantity cannot be negative.");
       return;
     }
@@ -138,10 +143,13 @@ function AddProduct({ onNavigate, onAdd }: AddProductProps) {
       const additionalImages = uploadedUrls.length > 0 ? uploadedUrls : undefined;
 
       // 2. Format prices
-      const formattedPrice = formData.price || `₹${formData.priceNumeric}`;
+      const derived = formData.variantType === "None" ? null : deriveVariantBaseFields(formData.variants);
+      const basePrice = derived ? derived.price : formData.priceNumeric;
+      const baseStock = derived ? derived.stock : Number(formData.stock);
+      const formattedPrice = formData.variantType === "None" ? (formData.price || `${String.fromCharCode(8377)}${basePrice}`) : `${String.fromCharCode(8377)}${basePrice}`;
       let formattedOriginalPrice = formData.originalPrice.trim();
-      if (formattedOriginalPrice && !formattedOriginalPrice.startsWith("₹")) {
-        formattedOriginalPrice = `₹${formattedOriginalPrice}`;
+      if (formattedOriginalPrice && !formattedOriginalPrice.startsWith(String.fromCharCode(8377))) {
+        formattedOriginalPrice = `${String.fromCharCode(8377)}${formattedOriginalPrice}`;
       }
 
       // 3. Construct backend payload
@@ -152,9 +160,11 @@ function AddProduct({ onNavigate, onAdd }: AddProductProps) {
         light: formData.light,
         description: formData.description.trim(),
         price: formattedPrice,
-        priceNumeric: formData.priceNumeric,
+        priceNumeric: basePrice,
         originalPrice: formattedOriginalPrice || formattedPrice,
-        stock: Number(formData.stock) || 0,
+        stock: baseStock,
+        variantType: formData.variantType,
+        variants: formData.variants,
         image: primaryImage,
         images: additionalImages,
         badge: "New",
@@ -214,7 +224,7 @@ function AddProduct({ onNavigate, onAdd }: AddProductProps) {
             onClick={() => setErrorMessage(null)}
             className="text-[#C62828] hover:text-[#B71C1C] font-bold px-2 py-1 cursor-pointer"
           >
-            ✕
+            &#10005;
           </button>
         </div>
       )}
@@ -316,7 +326,7 @@ function AddProduct({ onNavigate, onAdd }: AddProductProps) {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <div>
               <label className="block text-sm font-semibold text-[#06452E] mb-2">
-                Original Price (₹)
+                Original Price (&#8377;)
               </label>
               <input
                 type="text"
@@ -324,23 +334,23 @@ function AddProduct({ onNavigate, onAdd }: AddProductProps) {
                 value={formData.originalPrice}
                 onChange={(e) => setFormData({ ...formData, originalPrice: e.target.value })}
                 className="w-full px-4 py-3 border border-[#D4E0D4] rounded-xl focus:ring-2 focus:ring-[#06452E] focus:border-transparent outline-none transition-all disabled:bg-gray-50 disabled:cursor-not-allowed text-sm"
-                placeholder="₹999"
+                placeholder="&#8377;999"
               />
             </div>
 
             <div>
               <label className="block text-sm font-semibold text-[#06452E] mb-2">
-                Selling Price (₹) <span className="text-red-500">*</span>
+                Selling Price (&#8377;) <span className="text-red-500">*</span>
               </label>
               <input
                 type="number"
                 required
                 min="1"
-                disabled={isSubmitting}
-                value={formData.priceNumeric || ""}
+                disabled={isSubmitting || formData.variantType !== "None"}
+                value={formData.variantType === "None" ? (formData.priceNumeric || "") : (deriveVariantBaseFields(formData.variants).price || "")}
                 onChange={(e) => {
                   const value = Number(e.target.value);
-                  setFormData({ ...formData, priceNumeric: value, price: `₹${value}` });
+                  setFormData({ ...formData, priceNumeric: value, price: `&#8377;${value}` });
                 }}
                 className="w-full px-4 py-3 border border-[#D4E0D4] rounded-xl focus:ring-2 focus:ring-[#06452E] focus:border-transparent outline-none transition-all disabled:bg-gray-50 disabled:cursor-not-allowed text-sm"
                 placeholder="899"
@@ -355,8 +365,8 @@ function AddProduct({ onNavigate, onAdd }: AddProductProps) {
                 type="number"
                 required
                 min="0"
-                disabled={isSubmitting}
-                value={formData.stock}
+                disabled={isSubmitting || formData.variantType !== "None"}
+                value={formData.variantType === "None" ? formData.stock : deriveVariantBaseFields(formData.variants).stock}
                 onChange={(e) => setFormData({ ...formData, stock: Number(e.target.value) })}
                 className="w-full px-4 py-3 border border-[#D4E0D4] rounded-xl focus:ring-2 focus:ring-[#06452E] focus:border-transparent outline-none transition-all disabled:bg-gray-50 disabled:cursor-not-allowed text-sm"
                 placeholder="0"
@@ -364,6 +374,8 @@ function AddProduct({ onNavigate, onAdd }: AddProductProps) {
             </div>
           </div>
         </div>
+
+        <ProductVariantsEditor type={formData.variantType} variants={formData.variants} disabled={isSubmitting} onTypeChange={(variantType) => setFormData({ ...formData, variantType, variants: variantType === "None" ? [] : (formData.variants.length ? formData.variants : [{ label: "", price: 0, stock: 0 }]) })} onChange={(variants) => setFormData({ ...formData, variants })} />
 
         {/* Product Images Card */}
         <div className="bg-white rounded-2xl p-4 shadow-sm border sm:p-8 border-[#E8F0E5]">
@@ -422,7 +434,7 @@ function AddProduct({ onNavigate, onAdd }: AddProductProps) {
                     className="absolute top-2 right-2 w-6 h-6 bg-red-500 text-white rounded-full flex items-center justify-center text-xs hover:bg-red-600 transition-colors shadow-xs cursor-pointer"
                     title="Remove image"
                   >
-                    ×
+                    &#215;
                   </button>
                 )}
               </div>

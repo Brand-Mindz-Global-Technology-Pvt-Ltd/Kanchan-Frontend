@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useShop } from "../../context/ShopContext";
-import { resolveProductImage, type BackendProduct } from "../../services/productApi";
+import { getVariantPricing, resolveProductImage, type BackendProduct } from "../../services/productApi";
 
 export interface BagItemData {
   id: string;
+  variantId?: string;
   name: string;
   potSize?: string;
   price: number;
@@ -26,6 +27,10 @@ export default function ProductInfoBuy({
   const { addToCart, openBag, navigateTo } = useShop();
 
   const [quantity, setQuantity] = useState<number>(1);
+  const availableVariants = (product.variants || []).filter((variant) => variant.stock > 0);
+  const [selectedVariantId, setSelectedVariantId] = useState<string | undefined>(() => availableVariants[0]?.id);
+  const selectedVariant = (product.variants || []).find((variant) => variant.id === selectedVariantId);
+  useEffect(() => { setSelectedVariantId(availableVariants[0]?.id); setQuantity(1); }, [product.id]);
   const [isAdded, setIsAdded] = useState<boolean>(false);
 
   // Active product fields directly from database product
@@ -38,20 +43,11 @@ export default function ProductInfoBuy({
   const currentImage = resolveProductImage(product.image);
 
   // Actual database selling price directly from API - no pot size logic, no offers
-  const sellingPriceNumeric =
-    typeof product.priceNumeric === "number" && !isNaN(product.priceNumeric)
-      ? product.priceNumeric
-      : parseFloat(String(product.price).replace(/[^\d.]/g, "")) || 0;
-
-  const displayPrice =
-    product.price
-      ? product.price.startsWith("₹")
-        ? product.price
-        : `₹${product.price}`
-      : `₹${sellingPriceNumeric}`;
+  const { sellingPrice: sellingPriceNumeric, originalPrice: originalPriceNumeric } = getVariantPricing(selectedVariant, typeof product.priceNumeric === "number" && !isNaN(product.priceNumeric) ? product.priceNumeric : parseFloat(String(product.price).replace(/[^\d.]/g, "")) || 0);
+  const displayPrice = sellingPriceNumeric.toLocaleString("en-IN");
 
   // Actual stock quantity directly from API - no hardcoded stock
-  const stockCount = typeof product.stock === "number" ? product.stock : 0;
+  const stockCount = selectedVariant ? selectedVariant.stock : (typeof product.stock === "number" ? product.stock : 0);
 
   const isOutOfStock = stockCount <= 0;
 
@@ -64,6 +60,7 @@ export default function ProductInfoBuy({
 
     const itemData: BagItemData = {
       id: currentId,
+      variantId: selectedVariant?.id,
       name: currentName,
       potSize: "Standard",
       price: sellingPriceNumeric,
@@ -74,7 +71,8 @@ export default function ProductInfoBuy({
     addToCart({
       id: itemData.id,
       name: itemData.name,
-      variant: "Standard",
+      variantId: selectedVariant?.id,
+      variant: selectedVariant?.label || "Standard",
       potType: "Nursery Planter",
       price: itemData.price,
       quantity: itemData.quantity,
@@ -89,6 +87,7 @@ export default function ProductInfoBuy({
     if (isOutOfStock) return;
     const itemData: BagItemData = {
       id: currentId,
+      variantId: selectedVariant?.id,
       name: currentName,
       potSize: "Standard",
       price: sellingPriceNumeric,
@@ -99,7 +98,8 @@ export default function ProductInfoBuy({
     addToCart({
       id: itemData.id,
       name: itemData.name,
-      variant: "Standard",
+      variantId: selectedVariant?.id,
+      variant: selectedVariant?.label || "Standard",
       potType: "Nursery Planter",
       price: itemData.price,
       quantity: itemData.quantity,
@@ -114,7 +114,7 @@ export default function ProductInfoBuy({
     <div className="flex w-full flex-col space-y-3.5 sm:space-y-4 rounded-[22px] border border-[#E6EADF] bg-white p-5 sm:p-6 lg:p-6.5 shadow-[0_4px_20px_rgba(20,56,38,0.06)]">
       {/* Category Tag & Badges */}
       <div className="flex flex-wrap items-center gap-2">
-        {currentBadge && (
+        {currentBadge && !/sale|offer|discount/i.test(currentBadge) && (
           <span
             className="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-white"
             style={{ backgroundColor: currentBadgeBg }}
@@ -152,11 +152,23 @@ export default function ProductInfoBuy({
         </div>
       </div>
 
+      {product.variantType && product.variantType !== "None" && (
+        <div className="rounded-[12px] border border-[#E6EADF] bg-[#F7F9F5] p-3">
+          <p className="mb-2 text-[12px] font-semibold text-[#18382B]">Select {product.variantType}</p>
+          <div className="flex flex-wrap gap-2">
+            {(product.variants || []).map((variant) => (
+              <button key={variant.id} type="button" disabled={variant.stock <= 0} onClick={() => { setSelectedVariantId(variant.id); setQuantity((current) => Math.min(Math.max(1, current), variant.stock)); }} className={(selectedVariantId === variant.id ? "border-[#06452E] bg-[#06452E] text-white" : "border-[#CCD8C4] bg-white text-[#18382B]") + " rounded-lg border px-3 py-2 text-[12px] font-semibold disabled:cursor-not-allowed disabled:opacity-40"}>{variant.label}</button>
+            ))}
+          </div>
+        </div>
+      )}
       {/* Pricing Row: Actual database selling price only - No MRP, No discounts, No SAVE TODAY badge */}
       <div className="flex flex-wrap items-baseline gap-2.5 border-y border-[#F0F3EC] py-2.5">
         <span className="text-[24px] font-bold text-[#18382B] sm:text-[28px]">
-          {displayPrice}
+          {product.variantType && product.variantType !== "None" && !selectedVariant ? `From ${String.fromCharCode(8377)}` : String.fromCharCode(8377)}{displayPrice}
         </span>
+        {originalPriceNumeric && <span className="text-[13px] text-[#718073] line-through">&#8377;{originalPriceNumeric.toLocaleString("en-IN")}</span>}
+
         <span className="ml-auto text-[11px] text-[#718073]">
           Inclusive of all taxes
         </span>
@@ -208,7 +220,7 @@ export default function ProductInfoBuy({
           <button
             type="button"
             disabled={isOutOfStock}
-            onClick={() => setQuantity((prev) => prev + 1)}
+            onClick={() => setQuantity((prev) => Math.min(stockCount, prev + 1))}
             className="flex h-6.5 w-6.5 cursor-pointer items-center justify-center rounded-md text-[15px] text-[#4D6354] transition hover:bg-[#F0F4EC] hover:text-[#18382B] disabled:opacity-40 disabled:cursor-not-allowed"
             aria-label="Increase quantity"
           >
@@ -243,7 +255,7 @@ export default function ProductInfoBuy({
               : "btn-premium-outline border-[#06452E] bg-white text-[#06452E] hover:bg-[#F2F7EE] cursor-pointer active:scale-98"
           }`}
         >
-          {isOutOfStock ? "Sold Out" : isAdded ? "Added to Bag ✓" : "Add To Bag"}
+          {isOutOfStock ? "Sold Out" : isAdded ? "Added to Bag" : "Add To Bag"}
         </button>
       </div>
 

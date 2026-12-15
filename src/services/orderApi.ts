@@ -19,6 +19,7 @@ export type OrderStatus =
 export interface OrderItem {
   id?: number;
   productId: string;
+  variantId?: string;
   productName: string;
   variant?: string;
   potType?: string;
@@ -33,6 +34,9 @@ export interface OrderItem {
 
 export interface OrderProduct {
   productId: string;
+  variantId?: string;
+  variant?: string;
+  originalPrice?: number;
   productName: string;
   quantity: number;
   price: number;
@@ -85,12 +89,14 @@ export interface CreateOrderInput {
   paymentMethod?: PaymentMethod;
   items?: Array<{
     productId: string;
+    variantId?: string;
     quantity?: number;
     variant?: string;
     potType?: string;
   }>;
   buyNowItem?: {
     productId: string;
+    variantId?: string;
     quantity?: number;
     variant?: string;
     potType?: string;

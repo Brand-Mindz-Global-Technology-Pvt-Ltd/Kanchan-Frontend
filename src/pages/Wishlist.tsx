@@ -1,6 +1,7 @@
 import { useState, useMemo } from "react";
 import { useScrollReveal } from "../hooks/useScrollReveal";
 import { useShop } from "../context/ShopContext";
+import { getProductByIdApi } from "../services/productApi";
 import { getCustomerToken } from "../services/customerAuth";
 import { resolveProductImage } from "../services/productApi";
 import {
@@ -47,7 +48,9 @@ export default function Wishlist() {
   useScrollReveal([items.length]);
 
   // Individual Add to Bag handler
-  const handleAddToBag = (product: WishlistItem) => {
+  const handleAddToBag = async (product: WishlistItem) => {
+    const details = await getProductByIdApi(product.id).catch(() => null);
+    if (details?.variantType && details.variantType !== "None") { navigateTo("/product-details?id=" + encodeURIComponent(product.id)); return; }
     setAddedIds((prev) => ({ ...prev, [product.id]: true }));
     addToCart({
       id: product.id,
@@ -75,7 +78,10 @@ export default function Wishlist() {
   };
 
   // Add all products to bag
-  const handleAddAllToBag = () => {
+  const handleAddAllToBag = async () => {
+    const details = await Promise.all(items.map((item) => getProductByIdApi(item.id).catch(() => null)));
+    const variantItem = details.findIndex((detail) => detail?.variantType && detail.variantType !== "None");
+    if (variantItem >= 0) { navigateTo("/product-details?id=" + encodeURIComponent(items[variantItem]!.id)); return; }
     setIsAllAdded(true);
     const newAddedState: Record<string, boolean> = {};
     items.forEach((item) => {

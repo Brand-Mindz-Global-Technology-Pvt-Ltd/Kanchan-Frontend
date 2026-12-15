@@ -72,7 +72,6 @@ function mapBackendProductToCatalogItem(p: BackendProduct): PlantCatalogItem {
     subtitle: p.subtitle || "",
     badge: p.badge || "",
     badgeBg: p.badgeBg,
-    originalPrice: p.originalPrice || `₹${numPrice}`,
     price: p.price || `₹${numPrice}`,
     priceNumeric: numPrice,
     rating:

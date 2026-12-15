@@ -11,7 +11,7 @@ export interface WishlistItem {
   badgeVariant?: "green" | "amber" | "sage";
   description: string;
   price: number;
-  originalPrice: number;
+  originalPrice?: number;
   image: string;
   isFavorite?: boolean;
 }
@@ -92,7 +92,7 @@ export function WishlistProductRow({
             <span className="text-[15px] font-bold text-[#18382B] sm:text-[16px]">
               ₹{item.price}
             </span>
-            {item.originalPrice && (
+            {item.originalPrice !== undefined && item.originalPrice > item.price && (
               <span className="text-[12px] font-medium text-[#9EAAA0] line-through">
                 ₹{item.originalPrice}
               </span>
@@ -198,7 +198,7 @@ export function WishlistProductRow({
               <span className="text-[14.5px] font-bold text-[#18382B]">
                 ₹{item.price}
               </span>
-              {item.originalPrice && (
+              {item.originalPrice !== undefined && item.originalPrice > item.price && (
                 <span className="text-[11px] font-medium text-[#9EAAA0] line-through">
                   ₹{item.originalPrice}
                 </span>

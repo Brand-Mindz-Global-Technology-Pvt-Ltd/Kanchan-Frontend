@@ -6,6 +6,7 @@ import {
 
 export interface BackendCartItem {
   productId: string;
+  variantId?: string;
   name: string;
   variant?: string;
   potType?: string;
@@ -92,6 +93,7 @@ export async function fetchCartApi(): Promise<BackendCartSummary> {
  */
 export async function addToCartApi(input: {
   productId: string;
+  variantId?: string;
   quantity?: number;
   variant?: string;
   potType?: string;
@@ -118,6 +120,7 @@ export async function addToCartApi(input: {
       body: JSON.stringify({
         productId,
         quantity: input.quantity ?? 1,
+        variantId: input.variantId,
         variant: input.variant,
         potType: input.potType,
       }),
@@ -155,6 +158,7 @@ export async function addToCartApi(input: {
  */
 export async function updateCartItemQuantityApi(input: {
   productId: string;
+  variantId?: string;
   quantity: number;
   variant?: string;
   potType?: string;
@@ -181,6 +185,7 @@ export async function updateCartItemQuantityApi(input: {
       body: JSON.stringify({
         productId,
         quantity: input.quantity,
+        variantId: input.variantId,
         variant: input.variant,
         potType: input.potType,
       }),
@@ -218,6 +223,7 @@ export async function updateCartItemQuantityApi(input: {
  */
 export async function removeCartItemApi(input: {
   productId: string;
+  variantId?: string;
   variant?: string;
   potType?: string;
 }): Promise<BackendCartSummary> {
@@ -233,6 +239,7 @@ export async function removeCartItemApi(input: {
 
   const params = new URLSearchParams();
   params.set("productId", productId);
+  if (input.variantId) params.set("variantId", input.variantId);
   if (input.variant) params.set("variant", input.variant);
   if (input.potType) params.set("potType", input.potType);
 

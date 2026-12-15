@@ -484,6 +484,8 @@ export default function MyOrders() {
                            id: undefined,
                            productId: p.productId,
                            productName: p.productName,
+                            variantId: p.variantId,
+                            variant: p.variant,
                           quantity: p.quantity,
                           price: p.price,
                           totalPrice: p.price * p.quantity,
@@ -540,7 +542,7 @@ export default function MyOrders() {
                                 {item.productName}
                               </h3>
                               <p className="mt-1 text-[12px] text-[#718073]">
-                                Qty: <span className="font-medium text-[#18382B]">{item.quantity}</span>
+                                {item.variant && <><span className="font-medium text-[#18382B]">{item.variant}</span><span className="mx-2 text-[#C4C9BF]">|</span></>}Qty: <span className="font-medium text-[#18382B]">{item.quantity}</span>
                                 <span className="mx-2 text-[#C4C9BF]">|</span>
                                 <span>{"\u20B9"}{item.price.toLocaleString("en-IN")} each</span>
                               </p>

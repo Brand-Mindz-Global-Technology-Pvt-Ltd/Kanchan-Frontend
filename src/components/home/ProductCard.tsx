@@ -7,7 +7,7 @@ export type Product = {
   id: string;
   name: string;
   subtitle: string;
-  originalPrice: string;
+  originalPrice?: string;
   price: string;
   rating: number;
   reviewCount?: number;
@@ -16,6 +16,7 @@ export type Product = {
   image: string;
   category?: string;
   stock?: number;
+  variantType?: "None" | "Size" | "Weight" | "Volume";
   light?: string;
   description?: string;
 };
@@ -39,14 +40,9 @@ function ProductCard({
 
   const isOutOfStock = typeof product.stock === "number" && product.stock <= 0;
   const isLowStock = typeof product.stock === "number" && product.stock > 0 && product.stock <= 10;
+  const numericPrice = parseFloat(product.price.replace(/[^\d.]/g, "")) || 0;
+  const numericOriginal = parseFloat((product.originalPrice || "").replace(/[^\d.]/g, "")) || 0;
 
-  // Calculate discount percentage if original price > selling price
-  const numericPrice = parseInt(product.price.replace(/[^\d]/g, ""), 10) || 0;
-  const numericOriginal = parseInt(product.originalPrice.replace(/[^\d]/g, ""), 10) || 0;
-  const discountPercent =
-    numericOriginal > numericPrice
-      ? Math.round(((numericOriginal - numericPrice) / numericOriginal) * 100)
-      : 0;
 
   const handleWishlist = async (e: React.MouseEvent) => {
     e.preventDefault();
@@ -64,11 +60,13 @@ function ProductCard({
     e.preventDefault();
     e.stopPropagation();
     if (isOutOfStock) return;
+    if (product.variantType && product.variantType !== "None") { selectProductAndNavigate(product.id); return; }
     setIsAdded(true);
 
-    // Parse numeric price from string e.g. "Ã¢â€šÂ¹899" -> 899
-    const priceNum = numericPrice || 549;
-    const origPriceNum = numericOriginal || priceNum;
+    // Parse the API-provided numeric price.
+    if (numericPrice <= 0) return;
+    const priceNum = numericPrice;
+    const origPriceNum = numericOriginal > priceNum ? numericOriginal : undefined;
 
     addToCart({
       id: product.id,
@@ -112,7 +110,7 @@ function ProductCard({
         />
 
         {/* Badge */}
-        {product.badge && (
+        {product.badge && !/sale|offer|discount/i.test(product.badge) && (
           <span
             className="absolute left-2.5 top-2.5 z-10 inline-flex items-center rounded-full px-2.5 py-1 text-[10px] font-semibold tracking-wide text-white shadow-sm sm:left-3 sm:top-3 sm:px-3 sm:text-[11px]"
             style={{ backgroundColor: product.badgeBg || "#06452E" }}
@@ -238,14 +236,9 @@ function ProductCard({
                   {product.originalPrice}
                 </span>
               )}
-              {discountPercent > 0 && (
-                <span className="rounded bg-[#E8F5E9] px-1.5 py-0.5 text-[9px] font-bold text-[#185E28]">
-                  {discountPercent}% OFF
-                </span>
-              )}
             </div>
             <span className="mt-1 text-[16px] font-bold leading-tight text-[#1B3B2F] sm:text-[19px]">
-              {product.price}
+              {product.variantType && product.variantType !== "None" ? "From " : ""}{product.price}
             </span>
           </div>
 

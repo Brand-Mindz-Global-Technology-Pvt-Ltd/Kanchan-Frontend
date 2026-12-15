@@ -1,6 +1,7 @@
 import ProductImage from "../product/ProductImage";
 export interface CartProductItem {
   id: string;
+  variantId?: string;
   name: string;
   variant: string;
   potType: string;
@@ -13,8 +14,8 @@ export interface CartProductItem {
 
 interface CartItemCardProps {
   item: CartProductItem;
-  onUpdateQuantity: (id: string, delta: number) => void;
-  onRemove: (id: string) => void;
+  onUpdateQuantity: (item: CartProductItem, delta: number) => void;
+  onRemove: (item: CartProductItem) => void;
   onSaveForLater: (id: string) => void;
 }
 
@@ -39,11 +40,9 @@ export default function CartItemCard({
     ? "Low Light & Drought Tolerant"
     : "Organic Nursery Quality";
 
-  const careIcon = isSnake ? "☼" : "🌿";
+  const careIcon = isSnake ? String.fromCharCode(9728) : String.fromCharCode(127793);
 
-  const originalPrice =
-    item.originalPrice ||
-    (isMonstera ? 999 : isSnake ? 699 : Math.round(item.price * 1.25));
+  const originalPrice = item.originalPrice && item.originalPrice > item.price ? item.originalPrice : undefined;
 
   return (
     <div className="py-4.5 first:pt-0 w-full min-w-0">
@@ -93,18 +92,15 @@ export default function CartItemCard({
               </span>
 
               <span className="inline-flex items-center rounded-full bg-[#EDF7ED] px-2 py-0.5 text-[9px] font-semibold text-[#216E39] leading-tight">
-                25% Seasonal Off
               </span>
             </div>
 
             {/* Price: Current & Original Strikethrough */}
             <div className="mt-2 flex flex-wrap items-baseline gap-1.5">
               <span className="font-serif-heading text-[17px] font-bold text-[#06452E] leading-tight">
-                ₹{(item.price * item.quantity).toLocaleString("en-IN")}
+                &#8377;{(item.price * item.quantity).toLocaleString("en-IN")}
               </span>
-              <span className="text-[11px] text-[#9EAAA0] line-through">
-                ₹{(originalPrice * item.quantity).toLocaleString("en-IN")}
-              </span>
+                {originalPrice ? <span className="text-[11px] text-[#9EAAA0] line-through">&#8377;{(originalPrice * item.quantity).toLocaleString("en-IN")}</span> : null}
             </div>
           </div>
         </div>
@@ -115,7 +111,7 @@ export default function CartItemCard({
           <div className="flex h-7.5 items-center rounded-[8px] border border-[#CCD8C4] bg-white px-1 shadow-2xs">
             <button
               type="button"
-              onClick={() => onUpdateQuantity(item.id, -1)}
+              onClick={() => onUpdateQuantity(item, -1)}
               className="flex h-5.5 w-5.5 cursor-pointer items-center justify-center rounded text-[13px] text-[#55695B] hover:bg-[#F0F4EC] transition active:scale-95"
               aria-label="Decrease quantity"
             >
@@ -126,7 +122,7 @@ export default function CartItemCard({
             </span>
             <button
               type="button"
-              onClick={() => onUpdateQuantity(item.id, 1)}
+              onClick={() => onUpdateQuantity(item, 1)}
               className="flex h-5.5 w-5.5 cursor-pointer items-center justify-center rounded text-[13px] text-[#55695B] hover:bg-[#F0F4EC] transition active:scale-95"
               aria-label="Increase quantity"
             >
@@ -155,7 +151,7 @@ export default function CartItemCard({
           {/* Remove */}
           <button
             type="button"
-            onClick={() => onRemove(item.id)}
+            onClick={() => onRemove(item)}
             className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-medium text-[#D32F2F] hover:text-[#B71C1C] transition active:scale-95 py-1 px-1.5"
           >
             <svg
@@ -203,7 +199,6 @@ export default function CartItemCard({
               </span>
 
               <span className="inline-flex items-center rounded-full bg-[#EDF7ED] px-2.5 py-0.5 text-[10.5px] font-semibold text-[#216E39]">
-                25% Seasonal Nursery Off
               </span>
             </div>
           </div>
@@ -214,7 +209,7 @@ export default function CartItemCard({
             <div className="flex h-8.5 items-center rounded-[8px] border border-[#CCD8C4] bg-white px-1 shadow-2xs">
               <button
                 type="button"
-                onClick={() => onUpdateQuantity(item.id, -1)}
+                onClick={() => onUpdateQuantity(item, -1)}
                 className="flex h-6 w-6 cursor-pointer items-center justify-center rounded text-[13px] text-[#55695B] hover:bg-[#F0F4EC] transition"
                 aria-label="Decrease quantity"
               >
@@ -225,7 +220,7 @@ export default function CartItemCard({
               </span>
               <button
                 type="button"
-                onClick={() => onUpdateQuantity(item.id, 1)}
+                onClick={() => onUpdateQuantity(item, 1)}
                 className="flex h-6 w-6 cursor-pointer items-center justify-center rounded text-[13px] text-[#55695B] hover:bg-[#F0F4EC] transition"
                 aria-label="Increase quantity"
               >
@@ -254,7 +249,7 @@ export default function CartItemCard({
             {/* Remove */}
             <button
               type="button"
-              onClick={() => onRemove(item.id)}
+              onClick={() => onRemove(item)}
               className="inline-flex cursor-pointer items-center gap-1 text-[11.5px] font-medium text-[#D32F2F] hover:text-[#B71C1C] transition"
             >
               <svg
@@ -274,11 +269,9 @@ export default function CartItemCard({
         {/* Right: Price */}
         <div className="text-right shrink-0 pt-0.5">
           <span className="block font-serif-heading text-[21px] font-bold text-[#06452E]">
-            ₹{(item.price * item.quantity).toLocaleString("en-IN")}
+            &#8377;{(item.price * item.quantity).toLocaleString("en-IN")}
           </span>
-          <span className="text-[12.5px] text-[#9EAAA0] line-through">
-            ₹{(originalPrice * item.quantity).toLocaleString("en-IN")}
-          </span>
+            {originalPrice ? <span className="text-[12.5px] text-[#9EAAA0] line-through">&#8377;{(originalPrice * item.quantity).toLocaleString("en-IN")}</span> : null}
         </div>
       </div>
     </div>
