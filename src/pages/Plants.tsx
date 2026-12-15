@@ -186,7 +186,7 @@ export default function Plants() {
   const [isFilterOpen, setIsFilterOpen] = useState<boolean>(true);
   const isMountedRef = useRef<boolean>(true);
   const [currentPage, setCurrentPage] = useState<number>(1);
-  const PRODUCTS_PER_PAGE = 8;
+  const productsPerPage = isFilterOpen ? 6 : 8;
 
   const updateSelectedCategory = useCallback((nextCategoryId: string) => {
     setSelectedCategory(nextCategoryId);
@@ -267,16 +267,16 @@ export default function Plants() {
     });
   }, [catalog, selectedCategory, selectedPriceRanges]);
 
-  const totalPages = Math.ceil(filteredProducts.length / PRODUCTS_PER_PAGE);
+  const totalPages = Math.ceil(filteredProducts.length / productsPerPage);
   const effectivePage = totalPages > 0 ? Math.min(currentPage, totalPages) : 1;
   const paginatedProducts = useMemo(() => {
-    const startIndex = (effectivePage - 1) * PRODUCTS_PER_PAGE;
-    return filteredProducts.slice(startIndex, startIndex + PRODUCTS_PER_PAGE);
-  }, [effectivePage, filteredProducts]);
+    const startIndex = (effectivePage - 1) * productsPerPage;
+    return filteredProducts.slice(startIndex, startIndex + productsPerPage);
+  }, [effectivePage, filteredProducts, productsPerPage]);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [selectedCategory, selectedPriceRanges]);
+  }, [selectedCategory, selectedPriceRanges, isFilterOpen]);
 
   useEffect(() => {
     setCurrentPage((page) => (totalPages > 0 ? Math.min(page, totalPages) : 1));
@@ -504,12 +504,6 @@ export default function Plants() {
             gap: 20px;
           }
           .plants-layout-container.without-sidebar .plants-product-grid {
-            grid-template-columns: repeat(3, minmax(0, 1fr));
-            gap: 20px;
-          }
-        }
-        @media (min-width: 1280px) {
-          .plants-layout-container.without-sidebar .plants-product-grid {
             grid-template-columns: repeat(4, minmax(0, 1fr));
             gap: 20px;
           }
@@ -649,7 +643,7 @@ export default function Plants() {
           </div>
 
           {/* Left-Aligned Filters Control Row (NO horizontal divider line) */}
-          <div data-scroll-reveal="fade-up" data-stagger="1" className="mb-6 flex flex-wrap items-center gap-3 sm:mb-8 sm:gap-4 md:hidden">
+          <div data-scroll-reveal="fade-up" data-stagger="1" className="mb-6 flex flex-wrap items-center gap-3 sm:mb-8 sm:gap-4">
             {/* Filters Button with Visually Obvious Active State */}
             <button
               type="button"
@@ -660,17 +654,9 @@ export default function Plants() {
                   : "border border-[#D0DEC4] bg-white text-[#1B3B2F] hover:bg-[#F2F7ED]"
               }`}
               aria-expanded={isFilterOpen}
+              aria-label={isFilterOpen ? "Close filters" : "Open filters"}
             >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                className="h-4 w-4"
-                aria-hidden="true"
-              >
-                <path d="M4 6h16M7 12h10M10 18h4" />
-              </svg>
+              {isFilterOpen ? (<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="h-4 w-4" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>) : (<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4" /></svg>)}
               <span>Filters</span>
               {activeFiltersCount > 0 && (
                 <span
@@ -822,7 +808,7 @@ export default function Plants() {
                 {totalPages > 1 && (
                   <nav className="mt-7 flex items-center justify-center gap-2" aria-label="Plant catalog pagination">
                     <button type="button" onClick={() => setCurrentPage((page) => Math.max(1, page - 1))} disabled={effectivePage === 1} aria-label="Previous page" className="flex h-9 w-9 items-center justify-center rounded-full border border-[#D0DEC4] bg-white text-[#06452E] transition hover:bg-[#F0F5EB] disabled:cursor-not-allowed disabled:opacity-40">
-                      <span aria-hidden="true">‹</span>
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
                     </button>
                     {Array.from({ length: totalPages }, (_, index) => index + 1).map((page) => (
                       <button key={page} type="button" onClick={() => setCurrentPage(page)} aria-current={effectivePage === page ? "page" : undefined} className={`flex h-9 min-w-9 items-center justify-center rounded-full px-2 text-[13px] font-semibold transition ${effectivePage === page ? "bg-[#06452E] text-white" : "border border-[#D0DEC4] bg-white text-[#06452E] hover:bg-[#F0F5EB]"}`}>
@@ -830,7 +816,7 @@ export default function Plants() {
                       </button>
                     ))}
                     <button type="button" onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))} disabled={effectivePage === totalPages} aria-label="Next page" className="flex h-9 w-9 items-center justify-center rounded-full border border-[#D0DEC4] bg-white text-[#06452E] transition hover:bg-[#F0F5EB] disabled:cursor-not-allowed disabled:opacity-40">
-                      <span aria-hidden="true">›</span>
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
                     </button>
                   </nav>
                 )}
