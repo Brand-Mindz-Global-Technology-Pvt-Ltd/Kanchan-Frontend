@@ -185,8 +185,17 @@ export default function Plants() {
   const [selectedPriceRanges, setSelectedPriceRanges] = useState<string[]>([]);
   const [isFilterOpen, setIsFilterOpen] = useState<boolean>(true);
   const isMountedRef = useRef<boolean>(true);
+  const productGridRef = useRef<HTMLDivElement | null>(null);
+  const collectionSectionRef = useRef<HTMLElement | null>(null);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const productsPerPage = isFilterOpen ? 6 : 8;
+
+  const handlePageChange = useCallback((page: number) => {
+    setCurrentPage(page);
+    window.requestAnimationFrame(() => {
+      productGridRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  }, []);
 
   const updateSelectedCategory = useCallback((nextCategoryId: string) => {
     setSelectedCategory(nextCategoryId);
@@ -246,7 +255,7 @@ export default function Plants() {
   }, [loadProducts]);
 
   useScrollReveal(
-    `${selectedCategory}|${selectedPriceRanges.join(",")}|${catalog.length}|${isLoading}|${error || ""}`
+    `${selectedCategory}|${selectedPriceRanges.join(",")}|${catalog.length}|${isLoading}|${error || ""}|${currentPage}|${isFilterOpen}`
   );
 
   const filteredProducts = useMemo(() => {
@@ -603,15 +612,33 @@ export default function Plants() {
       `}</style>
 
       {/* SECTION 1: PLANTS HERO BANNER */}
-      <HeroBanner plantsHero />
+      <div
+        onClickCapture={(event) => {
+          const target = event.target;
+          const exploreLink = target instanceof Element
+            ? target.closest('a[href="#plants-collection"]')
+            : null;
+          if (!exploreLink) return;
+          event.preventDefault();
+          event.stopPropagation();
+          collectionSectionRef.current?.scrollIntoView({
+            behavior: "smooth",
+            block: "start",
+          });
+        }}
+      >
+        <HeroBanner plantsHero />
+      </div>
 
       {/* White section separator */}
       <div className="w-full bg-white" style={{ height: "10px" }} aria-hidden="true" />
 
       {/* SECTION 2: PRODUCT LISTING WITH 2-COLUMN FILTER SIDEBAR */}
       <section
+        ref={collectionSectionRef}
         id="plants-collection"
         className="relative isolate w-full overflow-hidden bg-[#FCFAF4] py-10 sm:py-14 lg:py-16"
+        style={{ scrollMarginTop: "80px" }}
         aria-label="Plant Collection"
       >
         <AboutEdgeLeaves />
@@ -793,7 +820,7 @@ export default function Plants() {
                 </div>
               ) : (
                 <>
-                <div className="plants-product-grid w-full">
+                <div ref={productGridRef} className="plants-product-grid w-full">
                   {paginatedProducts.map((product, idx) => (
                     <div
                       key={product.id}
@@ -807,15 +834,15 @@ export default function Plants() {
                 </div>
                 {totalPages > 1 && (
                   <nav className="mt-7 flex items-center justify-center gap-2" aria-label="Plant catalog pagination">
-                    <button type="button" onClick={() => setCurrentPage((page) => Math.max(1, page - 1))} disabled={effectivePage === 1} aria-label="Previous page" className="flex h-9 w-9 items-center justify-center rounded-full border border-[#D0DEC4] bg-white text-[#06452E] transition hover:bg-[#F0F5EB] disabled:cursor-not-allowed disabled:opacity-40">
+                    <button type="button" onClick={() => handlePageChange(Math.max(1, effectivePage - 1))} disabled={effectivePage === 1} aria-label="Previous page" className="flex h-9 w-9 items-center justify-center rounded-full border border-[#D0DEC4] bg-white text-[#06452E] transition hover:bg-[#F0F5EB] disabled:cursor-not-allowed disabled:opacity-40">
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
                     </button>
                     {Array.from({ length: totalPages }, (_, index) => index + 1).map((page) => (
-                      <button key={page} type="button" onClick={() => setCurrentPage(page)} aria-current={effectivePage === page ? "page" : undefined} className={`flex h-9 min-w-9 items-center justify-center rounded-full px-2 text-[13px] font-semibold transition ${effectivePage === page ? "bg-[#06452E] text-white" : "border border-[#D0DEC4] bg-white text-[#06452E] hover:bg-[#F0F5EB]"}`}>
+                      <button key={page} type="button" onClick={() => handlePageChange(page)} aria-current={effectivePage === page ? "page" : undefined} className={`flex h-9 min-w-9 items-center justify-center rounded-full px-2 text-[13px] font-semibold transition ${effectivePage === page ? "bg-[#06452E] text-white" : "border border-[#D0DEC4] bg-white text-[#06452E] hover:bg-[#F0F5EB]"}`}>
                         {page}
                       </button>
                     ))}
-                    <button type="button" onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))} disabled={effectivePage === totalPages} aria-label="Next page" className="flex h-9 w-9 items-center justify-center rounded-full border border-[#D0DEC4] bg-white text-[#06452E] transition hover:bg-[#F0F5EB] disabled:cursor-not-allowed disabled:opacity-40">
+                    <button type="button" onClick={() => handlePageChange(Math.min(totalPages, effectivePage + 1))} disabled={effectivePage === totalPages} aria-label="Next page" className="flex h-9 w-9 items-center justify-center rounded-full border border-[#D0DEC4] bg-white text-[#06452E] transition hover:bg-[#F0F5EB] disabled:cursor-not-allowed disabled:opacity-40">
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
                     </button>
                   </nav>
