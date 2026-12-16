@@ -350,7 +350,7 @@ function AddProduct({ onNavigate, onAdd }: AddProductProps) {
                 value={formData.variantType === "None" ? (formData.priceNumeric || "") : (deriveVariantBaseFields(formData.variants).price || "")}
                 onChange={(e) => {
                   const value = Number(e.target.value);
-                  setFormData({ ...formData, priceNumeric: value, price: `&#8377;${value}` });
+                  setFormData({ ...formData, priceNumeric: value, price: `\u20B9${value}` });
                 }}
                 className="w-full px-4 py-3 border border-[#D4E0D4] rounded-xl focus:ring-2 focus:ring-[#06452E] focus:border-transparent outline-none transition-all disabled:bg-gray-50 disabled:cursor-not-allowed text-sm"
                 placeholder="899"
