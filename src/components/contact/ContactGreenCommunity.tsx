@@ -84,7 +84,7 @@ export default function ContactGreenCommunity() {
                   textTransform: "uppercase",
                 }}
               >
-                JOIN OUR GREEN COMMUNITY
+                DISCOVER OUR GREEN COLLECTION
               </span>
 
               {/* Main heading */}
@@ -113,72 +113,44 @@ export default function ContactGreenCommunity() {
                 color: "rgba(255,255,255,0.8)",
               }}
             >
-              Get plant care tips, gardening inspiration, and updates on our latest arrivals.
+              Discover beautiful plants and gardening essentials for your home.
             </p>
-
-            {/* Email form */}
-            <div
+            <a
+              href="/plants"
               data-contact-community-form
               style={{
                 marginTop: "24px",
-                display: "flex",
-                width: "100%",
-                maxWidth: "440px",
-                overflow: "hidden",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "8px",
                 borderRadius: "9999px",
-                backgroundColor: "#FFFFFF",
-                boxShadow: "0 4px 16px rgba(0,0,0,0.15)",
+                backgroundColor: "#1B4332",
+                padding: "10px 22px",
+                fontSize: "12.5px",
+                fontWeight: 600,
+                color: "#FFFFFF",
+                textDecoration: "none",
+                transition: "background-color 0.15s ease",
               }}
+              aria-label="Explore our plant collection"
+              onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = "#143326")}
+              onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = "#1B4332")}
             >
-              <input
-                type="email"
-                placeholder="Enter your email address"
-                style={{
-                  flex: 1,
-                  backgroundColor: "transparent",
-                  padding: "12px 20px",
-                  fontSize: "13px",
-                  color: "#143826",
-                  outline: "none",
-                  border: "none",
-                  fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif",
-                }}
-              />
-              <button
-                type="button"
-                style={{
-                  display: "flex",
-                  flexShrink: 0,
-                  alignItems: "center",
-                  gap: "8px",
-                  borderRadius: "9999px",
-                  backgroundColor: "#1B4332",
-                  padding: "10px 22px",
-                  fontSize: "12.5px",
-                  fontWeight: 600,
-                  color: "#FFFFFF",
-                  border: "none",
-                  cursor: "pointer",
-                  transition: "background-color 0.15s ease",
-                }}
-                onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = "#143326")}
-                onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = "#1B4332")}
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                style={{ width: 14, height: 14 }}
+                aria-hidden="true"
               >
-                <span>Send Mail</span>
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  style={{ width: 14, height: 14 }}
-                  aria-hidden="true"
-                >
-                  <path d="M5 12h14m-7-7 7 7-7 7" />
-                </svg>
-              </button>
-            </div>
+                <path d="M6 8h12l1 12H5L6 8Z" />
+                <path d="M9 8a3 3 0 0 1 6 0" />
+              </svg>
+              <span>Explore Collection →</span>
+            </a>
           </div>
         </div>
       </div>

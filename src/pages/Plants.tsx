@@ -154,32 +154,40 @@ function resolveItemHomeCategoryId(item: PlantCatalogItem): string {
   return "indoor-outdoor-plants";
 }
 
-function matchesCategoryFilter(item: PlantCatalogItem, categoryId: string): boolean {
-  if (categoryId === "all") return true;
-  return resolveItemHomeCategoryId(item) === categoryId;
+function matchesCategoryFilter(item: PlantCatalogItem, selectedCategoryIds: string[]): boolean {
+  if (selectedCategoryIds.length === 0) return true;
+  return selectedCategoryIds.some((categoryId) => resolveItemHomeCategoryId(item) === categoryId);
 }
 
-function getInitialCategoryFromUrl(): string {
-  if (typeof window === "undefined") return "all";
+function getInitialCategoriesFromUrl(): string[] {
+  if (typeof window === "undefined") return [];
   const param = new URLSearchParams(window.location.search).get("category");
-  if (!param) return "all";
-  const normalized = param.trim().toLowerCase();
-  const slugified = normalized.replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
-  const matched = categoryFilters.find(
-    (c) =>
-      c.id === normalized ||
-      c.id === slugified ||
-      c.label.toLowerCase() === normalized
-  );
-  return matched ? matched.id : "all";
+  if (!param) return [];
+
+  const matchedIds = param
+    .split(",")
+    .map((value) => value.trim().toLowerCase())
+    .map((normalized) => {
+      const slugified = normalized.replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+      const matched = categoryFilters.find(
+        (c) =>
+          c.id === normalized ||
+          c.id === slugified ||
+          c.label.toLowerCase() === normalized
+      );
+      return matched?.id;
+    })
+    .filter((id): id is string => Boolean(id && id !== "all"));
+
+  return Array.from(new Set(matchedIds));
 }
 
 export default function Plants() {
   const [catalog, setCatalog] = useState<PlantCatalogItem[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
-  const [selectedCategory, setSelectedCategory] = useState<string>(() =>
-    getInitialCategoryFromUrl()
+  const [selectedCategories, setSelectedCategories] = useState<string[]>(() =>
+    getInitialCategoriesFromUrl()
   );
   const [selectedPriceRanges, setSelectedPriceRanges] = useState<string[]>([]);
   const [isFilterOpen, setIsFilterOpen] = useState<boolean>(true);
@@ -197,23 +205,34 @@ export default function Plants() {
   }, []);
 
   const updateSelectedCategory = useCallback((nextCategoryId: string) => {
-    setSelectedCategory(nextCategoryId);
-    if (typeof window !== "undefined") {
-      const url = new URL(window.location.href);
-      if (nextCategoryId === "all") {
-        url.searchParams.delete("category");
-      } else {
-        url.searchParams.set("category", nextCategoryId);
-      }
-      const nextRelativeUrl = `${url.pathname}${url.search}${url.hash}`;
-      window.history.replaceState({}, "", nextRelativeUrl);
+    if (nextCategoryId === "all") {
+      setSelectedCategories([]);
+      return;
     }
+    setSelectedCategories((current) =>
+      current.includes(nextCategoryId)
+        ? current.filter((id) => id !== nextCategoryId)
+        : [...current, nextCategoryId]
+    );
   }, []);
 
-  // Keep selectedCategory synchronized with URL query parameter on navigation/popstate
+  // Keep selected categories synchronized with the URL query parameter.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    if (selectedCategories.length === 0) {
+      url.searchParams.delete("category");
+    } else {
+      url.searchParams.set("category", selectedCategories.join(","));
+    }
+    const nextRelativeUrl = `${url.pathname}${url.search}${url.hash}`;
+    window.history.replaceState({}, "", nextRelativeUrl);
+  }, [selectedCategories]);
+
+  // Keep selected categories synchronized with URL query parameter on browser navigation.
   useEffect(() => {
     const syncFromUrl = () => {
-      setSelectedCategory(getInitialCategoryFromUrl());
+      setSelectedCategories(getInitialCategoriesFromUrl());
     };
     window.addEventListener("popstate", syncFromUrl);
     return () => window.removeEventListener("popstate", syncFromUrl);
@@ -254,13 +273,13 @@ export default function Plants() {
   }, [loadProducts]);
 
   useScrollReveal(
-    `${selectedCategory}|${selectedPriceRanges.join(",")}|${catalog.length}|${isLoading}|${error || ""}|${currentPage}|${isFilterOpen}`
+    `${selectedCategories.join(",")}|${selectedPriceRanges.join(",")}|${catalog.length}|${isLoading}|${error || ""}|${currentPage}|${isFilterOpen}`
   );
 
   const filteredProducts = useMemo(() => {
     return catalog.filter((item) => {
       // Category filter
-      if (!matchesCategoryFilter(item, selectedCategory)) {
+      if (!matchesCategoryFilter(item, selectedCategories)) {
         return false;
       }
       if (selectedPriceRanges.length > 0) {
@@ -273,7 +292,7 @@ export default function Plants() {
       }
       return true;
     });
-  }, [catalog, selectedCategory, selectedPriceRanges]);
+  }, [catalog, selectedCategories, selectedPriceRanges]);
 
   const totalPages = Math.ceil(filteredProducts.length / productsPerPage);
   const effectivePage = totalPages > 0 ? Math.min(currentPage, totalPages) : 1;
@@ -284,17 +303,17 @@ export default function Plants() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [selectedCategory, selectedPriceRanges, isFilterOpen]);
+  }, [selectedCategories, selectedPriceRanges, isFilterOpen]);
 
   useEffect(() => {
     setCurrentPage((page) => (totalPages > 0 ? Math.min(page, totalPages) : 1));
   }, [totalPages]);
   const activeFiltersCount =
-    (selectedCategory !== "all" ? 1 : 0) +
+    selectedCategories.length +
     (selectedPriceRanges.length > 0 ? 1 : 0);
 
   const resetFilters = () => {
-    updateSelectedCategory("all");
+    setSelectedCategories([]);
     setSelectedPriceRanges([]);
   };
 
@@ -334,7 +353,7 @@ export default function Plants() {
         </h4>
         <div className="space-y-2">
           {categoryFilters.map((category) => {
-            const isSelected = selectedCategory === category.id;
+            const isSelected = category.id === "all" ? selectedCategories.length === 0 : selectedCategories.includes(category.id);
             return (
               <button
                 key={category.id}

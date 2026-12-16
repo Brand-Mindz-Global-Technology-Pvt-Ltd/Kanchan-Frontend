@@ -637,18 +637,18 @@ export default function ContactFormSection() {
                   lineHeight: 1.55,
                 }}
               >
-                Before sending a message, browse our self-service guides for immediate resolution on orders, shipping zones, and plant health.
+                Explore our policies for quick answers about shipping, privacy, and shopping with us.
               </p>
 
               {/* Guide rows */}
               <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
                 {[
-                  "Shipping & Dispatch Timeframes",
-                  "7-Day Plant Guarantee Policy",
-                  "Botanical Care Index & Watering Guides",
+                  { label: "Shipping Policy", href: "/shipping-policy" },
+                  { label: "Privacy Policy", href: "/privacy-policy" },
+                  { label: "Terms & Conditions", href: "/terms-conditions" },
                 ].map((guide) => (
-                  <a key={guide} href="#help" className="cu-guide-row">
-                    {guide}
+                  <a key={guide.label} href={guide.href} className="cu-guide-row">
+                    {guide.label}
                   </a>
                 ))}
               </div>

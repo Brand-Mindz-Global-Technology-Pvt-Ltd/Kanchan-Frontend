@@ -908,10 +908,10 @@ function HeroBanner({
                     Shop Plants <span className="ml-2 font-normal">›</span>
                   </a>
                   <a
-                    href="/services"
+                    href="/about"
                     className="inline-flex items-center justify-center rounded-full border border-[#D9DFD0] bg-white/90 px-4 py-2.5 text-[13.5px] font-semibold text-[#254233] shadow-sm transition-all duration-200 hover:bg-white active:scale-95 sm:px-6 sm:py-3 sm:text-[14px]"
                   >
-                    Explore Our Services
+                    About Us
                   </a>
                 </>
               ) : contactHero ? (

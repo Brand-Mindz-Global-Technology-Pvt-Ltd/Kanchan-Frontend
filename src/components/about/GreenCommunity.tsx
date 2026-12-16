@@ -57,7 +57,7 @@ export default function GreenCommunity() {
             {/* Eyebrow & Heading */}
             <div data-about-community-heading className="text-center">
               <span className="block text-[11px] font-bold tracking-[0.22em] text-white/80 uppercase sm:text-xs">
-                JOIN OUR GREEN COMMUNITY
+                DISCOVER OUR GREEN COLLECTION
               </span>
 
               {/* Main heading */}
@@ -68,36 +68,29 @@ export default function GreenCommunity() {
 
             {/* Subtitle */}
             <p data-about-community-desc className="mx-auto mt-2 max-w-[460px] text-[12.5px] leading-relaxed text-white/75 sm:text-[13px]">
-              Get plant care tips, gardening inspiration, and updates on our
-              latest arrivals.
+              Discover beautiful plants and gardening essentials for your home.
             </p>
-
-            {/* Email form */}
-            <div data-about-community-form className="mt-6 flex w-full max-w-[440px] overflow-hidden rounded-full bg-white shadow-md">
-              <input
-                type="email"
-                placeholder="Enter your email address"
-                className="flex-1 bg-transparent px-5 py-3 text-[12.5px] text-[#143826] placeholder:text-[#9aab9e] outline-none sm:text-[13px]"
-              />
-              <button
-                type="button"
-                className="flex shrink-0 items-center gap-2 rounded-full bg-[#1B4332] px-5 py-2.5 text-[12px] font-semibold text-white transition hover:bg-[#143326] sm:px-6 sm:text-[12.5px]"
+            <a
+              href="/plants"
+              data-about-community-form
+              className="mt-6 inline-flex items-center gap-2 rounded-full bg-[#1B4332] px-5 py-2.5 text-[12px] font-semibold text-white transition hover:bg-[#143326] sm:px-6 sm:text-[12.5px]"
+              aria-label="Explore our plant collection"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="h-3.5 w-3.5"
+                aria-hidden="true"
               >
-                Send Mail
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="h-3.5 w-3.5"
-                  aria-hidden="true"
-                >
-                  <path d="M5 12h14m-7-7 7 7-7 7" />
-                </svg>
-              </button>
-            </div>
+                <path d="M6 8h12l1 12H5L6 8Z" />
+                <path d="M9 8a3 3 0 0 1 6 0" />
+              </svg>
+              <span>Explore Collection →</span>
+            </a>
           </div>
         </div>
       </div>

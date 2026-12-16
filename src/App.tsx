@@ -97,6 +97,12 @@ function App() {
     };
   }, []);
 
+  useEffect(() => {
+    if (window.location.pathname.toLowerCase() === "/services") {
+      window.history.replaceState({}, "", "/about");
+      setCurrentPath("/about");
+    }
+  }, []);
   const isAdminPage = currentPath.startsWith("/admin");
   const isShippingPolicyPage = currentPath === "/shipping-policy";
   const isTermsConditionsPage = currentPath === "/terms-conditions";
